@@ -10,6 +10,37 @@
 | --- | --- |
 | [`build-portable-chrome`](skills/build-portable-chrome/SKILL.md) | 从 Google 官方离线安装包制作 Windows Chrome 免安装版并生成 ZIP |
 | [`build-portable-netsarang`](skills/build-portable-netsarang/SKILL.md) | 制作无需管理员权限的 Windows Xshell/Xftp 便携包，并验证数据隔离与完整性 |
+| [`open-pwsh-here`](skills/open-pwsh-here/SKILL.md) | 修复或安装 Windows 资源管理器「在终端中打开」右键菜单 |
+| [`cnb-api`](skills/cnb-api/SKILL.md) | 调用 CNB 平台 API，操作仓库、Issue、PR、流水线、制品库等资源 |
+| [`cnb-docs`](skills/cnb-docs/SKILL.md) | 查询 CNB 平台官方文档 |
+| [`cnb-repo-knowledge-base`](skills/cnb-repo-knowledge-base/SKILL.md) | 检索指定 CNB 仓库的知识库 |
+| [`cnb-code-commit`](skills/cnb-code-commit/SKILL.md) | 编写代码、提交并创建 PR |
+| [`cnb-code-review`](skills/cnb-code-review/SKILL.md) | 评审 PR 代码变更 |
+| [`cnb-pr-analysis`](skills/cnb-pr-analysis/SKILL.md) | 获取 PR diff 并总结变更 |
+| [`cnb-pipeline`](skills/cnb-pipeline/SKILL.md) | 编写、诊断和优化 CNB 流水线配置 |
+| [`cnb-npc-search`](skills/cnb-npc-search/SKILL.md) | 搜索并召唤 CNB NPC 角色 |
+| [`cnb-upload-attachment`](skills/cnb-upload-attachment/SKILL.md) | 上传附件到 Issue 或 PR |
+| [`cnb-text-path-converter`](skills/cnb-text-path-converter/SKILL.md) | 将 CNB 文本中的相对路径转换为绝对路径 |
+| [`cnb-tapd-resource-fetcher`](skills/cnb-tapd-resource-fetcher/SKILL.md) | 获取 TAPD 需求、缺陷、任务和迭代 |
+
+CNB 技能同步自 <https://cnb.cool/cnb/skills/cnb-skill>，初始整合时间为 2026-11-13。
+第三方归属和许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+### CNB 技能前置条件
+
+CNB 技能依赖 CNB CLI 和平台环境变量：
+
+```bash
+npm install @cnbcool/cnb-cli -g
+```
+
+必需的运行环境：
+
+- `CNB_TOKEN`：CNB 访问凭证
+- `CNB_API_ENDPOINT`：CNB API 地址，例如 `https://api.cnb.cool`
+
+`cnb-text-path-converter` 另外需要 Node.js，并使用技能目录内的
+`scripts/convertLink.js`。
 
 ## 目录规范
 
@@ -42,9 +73,9 @@ Copy-Item -Recurse .\skills\build-portable-chrome .agents\skills\
 
 ## 作为技能仓库导入
 
-本仓库按 `skills/<skill-name>/SKILL.md` 组织，`SKILL.md` 的 YAML frontmatter 只含单行 `name` 与
-`description`。这套结构同时被 CC Switch 与 Codex 识别，**目录和元数据本身不需要改造**；差别在于两者
-如何把仓库拉下来。
+本仓库按 `skills/<skill-name>/SKILL.md` 组织，`SKILL.md` 的 YAML frontmatter 至少包含单行
+`name` 与 `description`，也可以按需增加 `requires` 等兼容字段。这套结构同时被 CC Switch 与
+Codex 识别，**目录和核心元数据本身不需要改造**；差别在于两者如何把仓库拉下来。
 
 ### CC Switch（添加自定义仓库）
 
@@ -72,11 +103,17 @@ ccswitch://v1/import?resource=skill&repo=daqnin/agent-skills&branch=main
 Codex++ 是 Codex 桌面端的增强启动器，技能仍由 Codex 从 `$CODEX_HOME/skills/<skill-name>/`
 （默认 `~/.codex/skills/`）读取。官方 `skill-installer` 支持从仓库安装，**包括私有仓库**：
 
+例如，安装全部 CNB 技能：
+
 ```powershell
 $env:GITHUB_TOKEN = "<你的 GitHub PAT>"
 python "$HOME\.codex\skills\.system\skill-installer\scripts\install-skill-from-github.py" `
   --repo daqnin/agent-skills `
-  --path skills/build-portable-chrome skills/build-portable-netsarang
+  --path skills/cnb-api skills/cnb-code-commit skills/cnb-code-review `
+  skills/cnb-docs skills/cnb-npc-search skills/cnb-pipeline `
+  skills/cnb-pr-analysis skills/cnb-repo-knowledge-base `
+  skills/cnb-tapd-resource-fetcher skills/cnb-text-path-converter `
+  skills/cnb-upload-attachment
 ```
 
 它经 `api.github.com/repos/{repo}/contents/...` 取文件，读取 `GITHUB_TOKEN` 或 `GH_TOKEN`；公开仓库
