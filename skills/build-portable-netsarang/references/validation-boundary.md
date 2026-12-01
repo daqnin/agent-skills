@@ -37,3 +37,15 @@ Verified GUI on a separate extraction: `Xftp-Portable.exe` opened `桌面 - Xftp
 New negative controls, all reproducing the identical failure: removing `-newwin`; removing the six app-local Microsoft runtime DLLs from the Xshell app folder; setting the working directory to the app folder; seeding the full real HKCU NetSarang tree (including `XshellCore` and workspace blobs) into the shadow namespace; forcing `SingleProcessMode=1` / `MultiCoreProcess=0`. The package's Xshell app tree was verified to be the installed tree plus only those six DLLs. None of these variables explains the crash; do not present any of them as a fix. The full-HKCU shadow seed was diagnostic only and was removed afterward; it must never be shipped.
 
 Delivery boundary for this run: the ZIP is a same-host, private, non-elevated package that opens Xftp without any activation step. Xshell's built-in viewer is still not usable on binary 8.0.0.27, so the package must not be described as "both products open and are usable". The verifier's PASS covers layout, hashes, isolation and path routing only, not Xshell GUI acceptance.
+
+## 2026-12-01 Xshell/Xftp 8.0.0120 (binary 8.0.0.28)
+
+The locally installed versions were Xshell and Xftp 8.0.0120, binary 8.0.0.28, both with valid NetSarang signatures. The package was rebuilt with TinyCC 0.9.27, the Personal free registration and three explicit credential-free Xshell session presets.
+
+Verifier result: 238 manifest files, matching staging/ZIP hashes and rootless layout, original vendor executables, sanitized preferences, three session presets with matching host/port/user fields, two `user-only` parent/child isolation reads, three in-package path assertions, and unchanged real HKLM Xftp Path.
+
+The dumped Xshell defaults contain `CopyOnSelect=1`, `OpenSftpAsTab=1` and `ShowFileManagerTab=1`. Extracted Xshell startup logged `Create Child Frame Result : 1`; the previous `MainFrame Create Failed` / `0xC0000005` boundary was not reproduced on 8.0.0.28. A separate extracted `Xftp-Portable.exe` reached `桌面 - Xftp 8 (Free for Home/School)` with no activation dialog.
+
+The Windows computer-use helper could not bind the portable Xshell window on this host because the installed product registration made its returned app identity disagree with the portable process path. Therefore the actual `Ctrl+Alt+F` / New File Transfer click was not independently observed. Path routing, viewer-child startup, package defaults and standalone Xftp were verified separately; report this click as a remaining GUI-observation limit.
+
+The three bundled `.xsh` files contain only SessionInfo, SSH connection host/port/description, the connection user name and terminal display sections. No password, key, proxy, script, command, history or bookmark was included. No connection to the customer servers was performed during packaging.

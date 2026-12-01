@@ -372,7 +372,7 @@ BOOL WINAPI DllMain(HINSTANCE instance,DWORD reason,LPVOID reserved) {
 }
 #else
 int main(int argc,char **argv) {
-    wchar_t exe[MAX_PATH],command[2*MAX_PATH+8],*slash,*args;int length=0;
+    wchar_t exe[MAX_PATH],command[4096],*slash,*args;int length=0;
     STARTUPINFOW startup;PROCESS_INFORMATION pi;DWORD code;int error;
     if(argc<2)return 2;
     GetModuleFileNameW(NULL,bridge,MAX_PATH);slash=wcsrchr(bridge,L'\\');if(!slash)return 3;wcscpy(slash+1,L"registry-bridge.dll");
@@ -383,7 +383,8 @@ int main(int argc,char **argv) {
     if(*args==L'"'){args++;while(*args && *args!=L'"' && length<MAX_PATH-1)exe[length++]=*args++;}
     else while(*args && *args!=L' ' && length<MAX_PATH-1)exe[length++]=*args++;
     exe[length]=0;if(!length)return 2;
-    swprintf(command,L"\"%s\"%s",exe,argc>2?L" -newwin":L"");
+    while(*args==L' ')args++;
+    swprintf(command,L"\"%s\"%s%s",exe,*args?L" ":"",args);
     ZeroMemory(&startup,sizeof(startup));ZeroMemory(&pi,sizeof(pi));startup.cb=sizeof(startup);
     if(!CreateProcessW(exe,command,NULL,NULL,FALSE,CREATE_SUSPENDED,NULL,NULL,&startup,&pi))return 10;
     error=inject(pi.hProcess,bridge);

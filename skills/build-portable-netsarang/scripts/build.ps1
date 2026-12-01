@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory)][string]$ProfilePath,
     [Parameter(Mandatory)][string]$OutputDirectory,
     [switch]$PreservePersonalRegistration,
-    [string]$BridgeDirectory
+    [string]$BridgeDirectory,
+    [string]$SessionPresetPath
 )
 $ErrorActionPreference = 'Stop'
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'Output directory already exists; choose a fresh directory.' }
@@ -29,6 +30,38 @@ function Write-Ini($path, $ini) {
     $lines = foreach ($section in $ini.Keys) { "[$section]"; foreach ($key in $ini[$section].Keys) { "$key=$($ini[$section][$key])" }; '' }
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path)) | Out-Null
     [IO.File]::WriteAllLines($path, [string[]]$lines, [Text.Encoding]::Unicode)
+}
+function Assert-SessionSegment($value, $label) {
+    if ([string]::IsNullOrWhiteSpace($value) -or $value -in @('.', '..') -or $value.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0 -or $value -match '[/\\]') {
+        throw "Invalid session $label"
+    }
+}
+$sessionPresets = @()
+if ($SessionPresetPath) {
+    if (!(Test-Path -LiteralPath $SessionPresetPath)) { throw 'Session preset manifest does not exist.' }
+    $rawPresets = Get-Content -LiteralPath $SessionPresetPath -Raw | ConvertFrom-Json
+    if ($null -eq $rawPresets) { throw 'Session preset manifest is empty.' }
+    $allowedPresetFields = @('Folder', 'Name', 'Host', 'Port', 'UserName', 'Description')
+    foreach ($preset in @($rawPresets)) {
+        $unknown = @($preset.PSObject.Properties.Name | Where-Object { $_ -notin $allowedPresetFields })
+        if ($unknown.Count) { throw "Unsupported session preset field: $($unknown -join ', ')" }
+        Assert-SessionSegment ([string]$preset.Folder) 'folder'
+        Assert-SessionSegment ([string]$preset.Name) 'name'
+        if ([string]$preset.Host -notmatch '^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$') { throw 'Invalid session host.' }
+        $port = 22
+        if ($null -ne $preset.Port) { $port = [int]$preset.Port }
+        if ($port -lt 1 -or $port -gt 65535) { throw 'Invalid session port.' }
+        if ([string]::IsNullOrWhiteSpace([string]$preset.UserName) -or [string]$preset.UserName -match '[\x00-\x1F]') { throw 'Invalid session user name.' }
+        if ([string]::IsNullOrWhiteSpace([string]$preset.Description)) { throw 'Session description is required.' }
+        $sessionPresets += [pscustomobject]@{
+            Folder = [string]$preset.Folder
+            Name = [string]$preset.Name
+            Host = [string]$preset.Host
+            Port = $port
+            UserName = [string]$preset.UserName
+            Description = [string]$preset.Description
+        }
+    }
 }
 $versions = [ordered]@{}
 foreach ($app in @('Xshell','Xftp')) {
@@ -70,6 +103,9 @@ $safe = [ordered]@{XshellOptions=[ordered]@{}}
 foreach ($key in $shellKeys) { if ($sourceIni.Contains('XshellOptions') -and $sourceIni['XshellOptions'].Contains($key)) { $safe.XshellOptions[$key]=$sourceIni['XshellOptions'][$key] } }
 $safe.XshellOptions['RunOnWindowsStartup']='0'
 $safe.XshellOptions['AutoSaveSession']='0'
+$safe.XshellOptions['CopyOnSelect']='1'
+$safe.XshellOptions['OpenSftpAsTab']='1'
+$safe.XshellOptions['ShowFileManagerTab']='1'
 # Keep the vendor INI value of SingleProcessMode. Forcing it to 1 on Xshell 8
 # build 8.0.0.27 selects "Single Core Process Mode" and the viewer handshake
 # fails with "Create Child Frame Result : 0". The bridge already isolates
@@ -96,6 +132,23 @@ foreach ($section in @('TERMINAL','TERMINAL:WINDOW')) {
     }
 }
 Write-Ini (Join-Path $data 'Xshell\Sessions\default.xshf') $display
+foreach ($preset in $sessionPresets) {
+    $session = [ordered]@{}
+    $sessionInfo = [ordered]@{ Description = $preset.Description }
+    if ($template.Contains('SessionInfo') -and $template['SessionInfo'].Contains('Version')) { $sessionInfo['Version'] = $template['SessionInfo']['Version'] }
+    $session['SessionInfo'] = $sessionInfo
+    $session['CONNECTION'] = [ordered]@{
+        Protocol = 'SSH'
+        Host = $preset.Host
+        Port = [string]$preset.Port
+        Description = $preset.Description
+    }
+    $session['CONNECTION:AUTHENTICATION'] = [ordered]@{ UserName = $preset.UserName }
+    foreach ($section in $display.Keys) { $session[$section] = $display[$section] }
+    $sessionFolder = Join-Path $data ('Xshell\Sessions\' + $preset.Folder)
+    Write-Ini (Join-Path $sessionFolder ($preset.Name + '.xsh')) $session
+    Write-Text (Join-Path $sessionFolder 'folder.cnf') "[State]`r`nExpanded=1`r`n"
+}
 $keymap=Read-Ini (Join-Path $ProfilePath 'Xshell\CustomKeyMap.ckm')
 $safeKeys=[ordered]@{Info=[ordered]@{Version='8.1'};KeyMap=[ordered]@{}}
 if ($keymap.Contains('KeyMap')) { foreach ($key in $keymap.KeyMap.Keys) { $value=$keymap.KeyMap[$key]; if ($value -match '^\[0\]ID_[A-Z0-9_]+$') { $safeKeys.KeyMap[$key]=$value } } }
@@ -256,6 +309,13 @@ not have the owner's legitimate Personal free registration, Xshell may report
 missing product information. Obtain your own free license through the vendor's
 official free-license flow; never reuse someone else's registration data.
 "@}
+$sessionNotice=if($sessionPresets.Count){
+    $lines=@("This build contains only the explicitly requested connection presets below.","No password, private key, proxy, script or command is stored.")
+    foreach($preset in $sessionPresets){$lines += "- $($preset.Folder) / $($preset.Name): $($preset.UserName)@$($preset.Host):$($preset.Port)"}
+    $lines -join "`r`n"
+}else{
+    "This build contains no saved sessions, connection credentials, private keys or scripts."
+}
 if($BridgeDirectory){
     # Legacy helpers are never generated in this branch, so nothing needs deleting.
     Write-Text (Join-Path $output 'USAGE.txt') @"
@@ -272,14 +332,13 @@ present on the destination PC.
 Do NOT double-click App/Xshell 8/Xshell.exe or App/Xftp 8/Xftp.exe directly:
 without the runner the registry bridge is never injected, so no portable
 profile is used and the installed product's registry may be read or written.
-Use Xftp-Portable.exe as the reliable Xftp entry point. The built-in Xftp
-button inside Xshell is NOT supported on Xshell 8 build 8.0.0.27: the
-XshellCore viewer child terminates with 0xC0000005 before a child frame is
-created, even when the registry bridge is injected into it, and Xshell then
-exits. Tools/xftp-path-probe.exe only proves that Xftp's product-path lookup
-resolves into this package. As a practical alternative, add a custom Xshell
-button or quick command that runs Xftp-Portable.exe from this folder.
-See the skill's validation-boundary.md.
+Xshell 8.0.0120 / binary 8.0.0.28 fixes the viewer startup failure seen on
+8.0.0.27. The package enables CopyOnSelect=1 and OpenSftpAsTab=1, so selecting
+terminal text copies it by default and Xshell's New File Transfer button
+(Ctrl+Alt+F) uses this package's Xftp product path and opens it as a tab.
+Xftp-Portable.exe remains the direct standalone Xftp entry point.
+Tools/xftp-path-probe.exe verifies the vendor registry lookup without opening
+a GUI. See the skill's validation-boundary.md for the exact acceptance scope.
 
 Tools/registry-runner.exe loads a process-local registry bridge into the
 original 32-bit vendor programs and their children. NetSarang registry
@@ -287,7 +346,7 @@ access is routed to HKCU/Software/CodexPortable/NetSarang8, isolated by package
 path. System registry keys and installed NetSarang profiles are not replaced.
 Do not run both package launchers simultaneously. Close all package apps
 before moving the directory; saved settings are in Data/registry.clixml.
-New sessions are in Data/8. The initial archive excludes connection data.
+$sessionNotice
 
 MOVING TO ANOTHER PC
 The package is self-contained: vendor binaries, app-local x86 VC++ runtime
@@ -310,7 +369,7 @@ Xftp: $($versions.Xftp)
 "@
 }
 $files=@(Get-ChildItem -LiteralPath $output -Recurse -File | ForEach-Object { [pscustomobject]@{Path=$_.FullName.Substring($output.Length+1).Replace('\','/');Size=$_.Length;SHA256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()} })
-Write-Text (Join-Path $output 'manifest.json') (@{Products=$versions;Files=$files;ProfilePolicy='allowlisted-preferences-no-connections'} | ConvertTo-Json -Depth 6)
+Write-Text (Join-Path $output 'manifest.json') (@{Products=$versions;Files=$files;ProfilePolicy='allowlisted-preferences; connection presets contain no credentials';SessionPresets=$sessionPresets} | ConvertTo-Json -Depth 6)
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=$output+'.zip'
 [IO.Compression.ZipFile]::CreateFromDirectory($output,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)

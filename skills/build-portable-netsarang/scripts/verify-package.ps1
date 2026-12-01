@@ -7,6 +7,15 @@ param(
 $ErrorActionPreference='Stop'
 $root=(Resolve-Path -LiteralPath $OutputDirectory).Path.TrimEnd('\')
 $manifest=Get-Content -LiteralPath (Join-Path $root 'manifest.json') -Raw | ConvertFrom-Json
+function Read-Ini($path) {
+    $ini=[ordered]@{}
+    $section=''
+    foreach($line in [IO.File]::ReadAllLines($path)){
+        if($line -match '^\[(.+)\]\s*$'){$section=$matches[1];$ini[$section]=[ordered]@{}}
+        elseif($section -and $line -match '^([^=]+)=(.*)$'){$ini[$section][$matches[1]]=$matches[2]}
+    }
+    return $ini
+}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip=[IO.Compression.ZipFile]::OpenRead($root+'.zip')
 try{
@@ -14,7 +23,9 @@ try{
     foreach($entry in $zip.Entries){
         $name=$entry.FullName.Replace('\','/')
         if($name.EndsWith('/')){continue}
-        if($name -match '(^|/)\.\.(/|$)|^/|^[A-Za-z]:|(^|/)(SECSH|Credential|applog|Logs|\.git)(/|$)|\.(xsh|xfp|pri|mpw|log|bak|reg)$|LocalBookmark|Data/registry.clixml|register-personal|Register-Personal|(^|/)(Xshell|Xftp)-Portable\.(cmd|vbs)$'){throw 'Forbidden archive path.'}
+        $presetSession=$name -match '^Data/8/Xshell/Sessions/[^/]+/[^/]+\.xsh$'
+        if($name -match '(^|/)\.\.(/|$)|^/|^[A-Za-z]:|(^|/)(SECSH|Credential|applog|Logs|\.git)(/|$)|LocalBookmark|Data/registry.clixml|register-personal|Register-Personal|(^|/)(Xshell|Xftp)-Portable\.(cmd|vbs)$'){throw 'Forbidden archive path.'}
+        if(!$presetSession -and $name -match '\.(xsh|xfp|pri|mpw|log|bak|reg)$'){throw 'Forbidden archive path.'}
         if($entries.ContainsKey($name)){throw 'Duplicate archive entry.'}
         $entries[$name]=$entry
     }
@@ -40,6 +51,8 @@ foreach($app in @('Xshell','Xftp')){
 }
 foreach($file in Get-ChildItem -LiteralPath (Join-Path $root 'Data') -Recurse -File){
     if($file.Extension -eq '.clixml'){continue}
+    $relative=$file.FullName.Substring($root.Length+1).Replace('\','/')
+    if($relative -match '^Data/8/Xshell/Sessions/[^/]+/[^/]+\.xsh$'){continue}
     $content=[IO.File]::ReadAllText($file.FullName)
     if($content -match '(?im)^\[(CONNECTION[^\]]*|Host|InitialFolder|Bookmark)\]|^\s*(Host|UserName|Password|UserKey|Proxy|RemoteCommand|ScriptPath|StartCmd|RecentSession)\s*=|sftp://|ssh://|[A-Z]:\\|\b(?:\d{1,3}\.){3}\d{1,3}\b'){throw 'Connection field or personal path in preferences.'}
 }
@@ -56,6 +69,40 @@ foreach($entry in @(Import-Clixml -LiteralPath (Join-Path $root 'Data\registrati
         if(!$key -or ($entry.Value | ConvertTo-Json -Compress) -ne ($key.GetValue($entry.Name) | ConvertTo-Json -Compress)){throw 'Original registration value differs.'}
     }finally{if($key){$key.Dispose()};$machine.Dispose()}
 }
+$presets=@($manifest.SessionPresets)
+$expectedSessionPaths=@{}
+$folders=@{}
+foreach($preset in $presets){
+    if(@($preset.PSObject.Properties.Name | Where-Object { $_ -notin @('Folder','Name','Host','Port','UserName','Description') }).Count){throw 'Unexpected session preset field.'}
+    if([string]$preset.Folder -notmatch '^[^/\\]+$' -or [string]$preset.Name -notmatch '^[^/\\]+$'){throw 'Unsafe session preset path.'}
+    if([string]$preset.Host -notmatch '^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$'){throw 'Invalid session preset host.'}
+    if([int]$preset.Port -lt 1 -or [int]$preset.Port -gt 65535){throw 'Invalid session preset port.'}
+    if([string]::IsNullOrWhiteSpace([string]$preset.UserName)){throw 'Missing session preset user name.'}
+    $relative="Data/8/Xshell/Sessions/$($preset.Folder)/$($preset.Name).xsh"
+    if($expectedSessionPaths.ContainsKey($relative)){throw 'Duplicate session preset.'}
+    $expectedSessionPaths[$relative]=$true
+    $folders[$preset.Folder]=$true
+    if(!$entries.ContainsKey($relative) -or !(Test-Path -LiteralPath (Join-Path $root $relative))){throw 'Session preset file is missing.'}
+    $session=Read-Ini (Join-Path $root $relative)
+    $allowedSections=@('SessionInfo','CONNECTION','CONNECTION:AUTHENTICATION','TERMINAL','TERMINAL:WINDOW')
+    foreach($section in $session.Keys){
+        if($section -notin $allowedSections){throw "Unexpected session section: $section"}
+        foreach($key in $session[$section].Keys){
+            if($key -match '^(?i)(Password|Passphrase|UserKey|Pkcs11Pin|CapiPin|ScriptPath|Proxy|RemoteCommand|SftpServerCommand|InitLocalDirectory|InitRemoteDirectory|FilePath|ExpectString|AltKeyMapPath|BGImageFile)$'){throw "Sensitive session field: $key"}
+            if($session[$section][$key] -match '(?i)-----BEGIN|PRIVATE KEY|sftp://|ssh://'){throw 'Sensitive session value.'}
+        }
+    }
+    if($session['CONNECTION']['Protocol'] -ne 'SSH' -or $session['CONNECTION']['Host'] -ne $preset.Host -or [int]$session['CONNECTION']['Port'] -ne [int]$preset.Port){throw 'Session connection preset differs.'}
+    if($session['CONNECTION:AUTHENTICATION']['UserName'] -ne $preset.UserName){throw 'Session user name differs.'}
+}
+foreach($folder in $folders.Keys){
+    $folderRelative="Data/8/Xshell/Sessions/$folder/folder.cnf"
+    if(!$entries.ContainsKey($folderRelative)){throw 'Session folder metadata is missing.'}
+    $folderState=Read-Ini (Join-Path $root $folderRelative)
+    if($folderState['State']['Expanded'] -ne '1'){throw 'Session folder is not expanded.'}
+}
+$actualSessions=@(Get-ChildItem -LiteralPath (Join-Path $root 'Data\8\Xshell\Sessions') -Filter '*.xsh' -File -Recurse | ForEach-Object {$_.FullName.Substring($root.Length+1).Replace('\','/')})
+if($actualSessions.Count -ne $expectedSessionPaths.Count -or @($actualSessions | Where-Object {!$expectedSessionPaths.ContainsKey($_)}).Count){throw 'Unexpected session preset files.'}
 $launcher=Get-Content -LiteralPath (Join-Path $root 'portable.ps1') -Raw
 if($launcher -match '(?i)-Verb\s+RunAs|register-personal|HKLM:|Restore-Journal'){throw 'Legacy/admin launcher selected.'}
 if((Get-FileHash -LiteralPath ($root+'.zip')).Hash.ToLowerInvariant() -ne (Get-Content -LiteralPath ($root+'.zip.sha256') -Raw).Split(' ')[0]){throw 'ZIP checksum mismatch.'}
@@ -71,4 +118,4 @@ if($RunProbe){
     if((Get-ItemProperty $realKey -ErrorAction SilentlyContinue).Path -ne $realBefore){throw 'Real HKLM Xftp Path was modified by the probe.'}
     if(Test-Path 'HKLM:\SOFTWARE\WOW6432Node\NetSarang\Probe'){throw 'Unexpected machine probe key.'}
 }
-Write-Output "PASS: $($manifest.Files.Count) manifest files; ZIP/staging hashes; rootless layout; native exe launchers only; original executables; sanitized profiles; original registration; parent/child isolation and portable Xftp path routing; no admin launcher."
+Write-Output "PASS: $($manifest.Files.Count) manifest files; ZIP/staging hashes; rootless layout; native exe launchers only; original executables; sanitized profiles; $($presets.Count) credential-free session presets; original registration; parent/child isolation and portable Xftp path routing; no admin launcher."
