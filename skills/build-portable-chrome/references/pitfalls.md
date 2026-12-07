@@ -40,9 +40,9 @@ Chrome 首次运行会在**程序目录**（不是 user-data-dir）写 `Dictiona
 - 必须在交付目录里测时，测完删掉 `Chrome-bin\Dictionaries\`，再和纯净基线比一次文件清单；
 - 顺带删掉测试用的 profile，别把 `UserData\` 留在交付包里。
 
-基线参考：`Chrome-bin` 解包后是 **266 个文件、488.2 MB**，其中 `chrome.exe` 约 4.7 MB
-位于 `Chrome-bin` 根目录，程序文件在同级以版本号命名的子目录里（`chrome.dll`、
-`Locales\`、`WidevineCdm\` 等）。
+文件数和体积会随 Chrome 版本变化，不要硬编码。必须用本次解包结果生成基线，再与
+运行测试后的交付目录比较。`chrome.exe` 位于 `Chrome-bin` 根目录，程序文件在同级以
+版本号命名的子目录里（`chrome.dll`、`Locales\`、`WidevineCdm\` 等）。
 
 ## 3. 验证浏览器真的能跑
 
@@ -64,7 +64,23 @@ Start-Process -FilePath <Chrome-bin>\chrome.exe -Wait -NoNewWindow `
 - 测完记得结束本次启动的 chrome 进程（按 `Path` 前缀匹配，别误杀用户自己的 Chrome），
   文件被占用会导致后续删除或打包失败。
 
-## 4. 版本判断的陷阱
+## 4. 启动入口是带图标的 chrome.exe
+
+交付根目录使用脚本生成的包装版 `chrome.exe`。它定位自身所在目录，再启动
+`Chrome-bin\chrome.exe`，并自动加上包内 `UserData` 和首次运行相关参数。包装器的图标
+从官方 `Chrome-bin\chrome.exe` 提取后，通过 C# 编译器的 `/win32icon` 嵌入。
+
+- 根目录入口固定叫 `chrome.exe`；不要残留 `Start-Chrome.exe`、`.cmd` / `.bat`。
+- 不要把 `Chrome-bin\chrome.exe` 复制或改名到根目录当作包装器：这样只是运行浏览器
+  本体，不会带 `--user-data-dir`，数据会写进系统默认位置。
+- 图标不能只用 32×32 单帧，否则大图标视图会模糊。脚本从官方 EXE 提取
+  16、20、24、32、40、48、64、128、256 九种尺寸并嵌入。
+- 启动器必须转发用户传入的 URL 和其他参数。移动整个便携目录后，配置路径也要随
+  启动器所在位置变化，不能写死制作时的绝对路径。
+- 脚本用 Windows 自带的 .NET Framework 4.x `csc.exe` 编译图标提取器和 `chrome.exe`；
+  若编译失败，先检查 `Framework64\v4.0.30319\csc.exe` 是否存在。
+
+## 5. 版本判断的陷阱
 
 实际遇到过的情形：稳定通道列表第一条是 156.0.8078.36，但它的 `fraction` 是 0；同一
 时间官方离线安装包里装的是 155.0.8059.85，`fraction` 为 1。此时正确的「最新稳定版」
@@ -78,10 +94,13 @@ Start-Process -FilePath <Chrome-bin>\chrome.exe -Wait -NoNewWindow `
 
 三者不一致时，以解包出来的版本为交付版本，并在说明里写清原因。
 
-## 5. 交付前最后核对
+## 6. 交付前最后核对
 
 - 目录里没有非 ASCII 文件名；
 - 文件数与纯净基线一致，没有 `Dictionaries\`、`UserData\` 之类测试残留；
+- 根目录的启动入口是带 Chrome 图标的 `chrome.exe`，不存在 `Start-Chrome.*` 启动器；
+- 移动整个目录后双击根目录 `chrome.exe`，仍会创建或复用同目录的 `UserData\`；
+- 分发 ZIP 不包含 `UserData` 或 `Dictionaries`；
 - 没有外来文件混进来（例如别处脚本落下的 `s5cmd`、`upload.sh`，后者还可能带凭据）；
-- `chrome.exe` 的 `ProductVersion` 等于说明文件里写的版本；
+- `Chrome-bin\chrome.exe` 的 `ProductVersion` 等于说明文件里写的版本；
 - 给出 ZIP 的 SHA256，并确认 `7z t` 通过。

@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     下载官方 standalone 离线安装包，逐层解开四层嵌套压缩包，组装出可整体拷贝的
-    免安装目录（含启动器与说明文件），做 headless 冒烟测试，并可选打包 ZIP。
+    免安装目录（含原生 EXE 启动器与说明文件），做 headless 冒烟测试，并可选打包 ZIP。
 
     包内文件名一律使用 ASCII：7-Zip 会把非 ASCII 条目名按本地 ANSI 代码页写入且不置
     UTF-8 标志位，换到其他语言系统解压会乱码。
@@ -98,6 +98,273 @@ function Get-VersionBase {
     $parts = $Version.Split('.')
     if ($parts.Count -ge 3) { return ($parts[0..2] -join '.') }
     return $Version
+}
+
+function Get-CSharpCompilerPath {
+    $windowsDir = $env:WINDIR
+    if (-not $windowsDir) { $windowsDir = $env:SystemRoot }
+    if (-not $windowsDir) { throw '找不到 Windows 目录，无法定位 C# 编译器。' }
+
+    $candidates = @(
+        (Join-Path $windowsDir 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'),
+        (Join-Path $windowsDir 'Microsoft.NET\Framework\v4.0.30319\csc.exe')
+    )
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate) { return $candidate }
+    }
+    throw '找不到 .NET Framework 4.x 的 csc.exe，无法生成 EXE 启动器。'
+}
+
+function New-ChromeIcon {
+    param(
+        [Parameter(Mandatory = $true)][string]$ChromeExe,
+        [Parameter(Mandatory = $true)][string]$Destination,
+        [Parameter(Mandatory = $true)][string]$SourceDir
+    )
+
+    $source = @'
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+
+internal static class ChromeIconExtractor
+{
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint PrivateExtractIcons(
+        string file, int iconIndex, int cx, int cy,
+        IntPtr[] icons, uint[] iconIds, uint count, uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyIcon(IntPtr icon);
+
+    private sealed class Frame
+    {
+        public int Size;
+        public byte[] Png;
+    }
+
+    private static int Main(string[] args)
+    {
+        if (args.Length != 2)
+        {
+            Console.Error.WriteLine("Usage: ChromeIconExtractor.exe <chrome.exe> <output.ico>");
+            return 2;
+        }
+
+        int[] sizes = { 16, 20, 24, 32, 40, 48, 64, 128, 256 };
+        var frames = new List<Frame>();
+        foreach (int size in sizes)
+        {
+            IntPtr[] handles = new IntPtr[1];
+            uint[] ids = new uint[1];
+            uint count = PrivateExtractIcons(args[0], 0, size, size, handles, ids, 1, 0);
+            if (count == 0 || handles[0] == IntPtr.Zero) continue;
+
+            try
+            {
+                using (Icon icon = Icon.FromHandle(handles[0]))
+                using (Bitmap bitmap = new Bitmap(size, size, PixelFormat.Format32bppArgb))
+                using (Graphics graphics = Graphics.FromImage(bitmap))
+                using (MemoryStream png = new MemoryStream())
+                {
+                    graphics.Clear(Color.Transparent);
+                    graphics.DrawIcon(icon, new Rectangle(0, 0, size, size));
+                    bitmap.Save(png, ImageFormat.Png);
+                    frames.Add(new Frame { Size = size, Png = png.ToArray() });
+                }
+            }
+            finally
+            {
+                DestroyIcon(handles[0]);
+            }
+        }
+
+        if (frames.Count == 0)
+        {
+            Console.Error.WriteLine("No icon frames were extracted from " + args[0]);
+            return 3;
+        }
+
+        using (FileStream stream = File.Create(args[1]))
+        using (BinaryWriter writer = new BinaryWriter(stream))
+        {
+            writer.Write((ushort)0);
+            writer.Write((ushort)1);
+            writer.Write((ushort)frames.Count);
+
+            int offset = 6 + (16 * frames.Count);
+            foreach (Frame frame in frames)
+            {
+                writer.Write((byte)(frame.Size >= 256 ? 0 : frame.Size));
+                writer.Write((byte)(frame.Size >= 256 ? 0 : frame.Size));
+                writer.Write((byte)0);
+                writer.Write((byte)0);
+                writer.Write((ushort)1);
+                writer.Write((ushort)32);
+                writer.Write((uint)frame.Png.Length);
+                writer.Write((uint)offset);
+                offset += frame.Png.Length;
+            }
+            foreach (Frame frame in frames) writer.Write(frame.Png);
+        }
+
+        Console.WriteLine(frames.Count);
+        return 0;
+    }
+}
+'@
+
+    $sourcePath = Join-Path $SourceDir 'ChromeIconExtractor.cs'
+    $extractorPath = Join-Path $SourceDir 'ChromeIconExtractor.exe'
+    [System.IO.File]::WriteAllText($sourcePath, $source, [System.Text.Encoding]::ASCII)
+    if (Test-Path -LiteralPath $extractorPath) {
+        [System.IO.File]::Delete($extractorPath)
+    }
+
+    $compiler = Get-CSharpCompilerPath
+    $compilerLog = & $compiler /nologo /target:exe /platform:anycpu `
+        /reference:System.dll /reference:System.Drawing.dll `
+        "/out:$extractorPath" $sourcePath 2>&1
+    $compilerCode = $LASTEXITCODE
+    if ($compilerCode -ne 0) {
+        throw "Chrome 图标提取器编译失败 (exit=$compilerCode)：`n$((@($compilerLog) | Select-Object -Last 15) -join "`n")"
+    }
+
+    if (Test-Path -LiteralPath $Destination) {
+        [System.IO.File]::Delete($Destination)
+    }
+    $extractLog = & $extractorPath $ChromeExe $Destination 2>&1
+    $extractCode = $LASTEXITCODE
+    if ($extractCode -ne 0 -or -not (Test-Path -LiteralPath $Destination)) {
+        throw "Chrome 图标提取失败 (exit=$extractCode)：`n$((@($extractLog) | Select-Object -Last 15) -join "`n")"
+    }
+
+    $iconBytes = [System.IO.File]::ReadAllBytes($Destination)
+    if ($iconBytes.Length -lt 6 -or
+        [System.BitConverter]::ToUInt16($iconBytes, 2) -ne 1 -or
+        [System.BitConverter]::ToUInt16($iconBytes, 4) -lt 1) {
+        throw "生成的 Chrome 图标无效：$Destination"
+    }
+}
+
+function New-PortableLauncher {
+    param(
+        [Parameter(Mandatory = $true)][string]$Destination,
+        [Parameter(Mandatory = $true)][string]$SourceDir,
+        [Parameter(Mandatory = $true)][string]$IconPath
+    )
+
+    $source = @'
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+
+internal static class Program
+{
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        string root = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+        string chromeBin = Path.Combine(root, "Chrome-bin");
+        string chromeExe = Path.Combine(chromeBin, "chrome.exe");
+        if (!File.Exists(chromeExe))
+        {
+            MessageBoxW(
+                IntPtr.Zero,
+                "Chrome-bin\\chrome.exe was not found. Keep the portable chrome.exe beside the Chrome-bin folder.",
+                "Chrome Portable",
+                0x10);
+            return 2;
+        }
+
+        var commandLine = new StringBuilder();
+        commandLine.Append("--user-data-dir=");
+        commandLine.Append(Quote(Path.Combine(root, "UserData")));
+        commandLine.Append(" --no-first-run --no-default-browser-check");
+        foreach (string arg in args)
+        {
+            commandLine.Append(' ');
+            commandLine.Append(Quote(arg));
+        }
+
+        try
+        {
+            var startInfo = new ProcessStartInfo(chromeExe, commandLine.ToString());
+            startInfo.UseShellExecute = false;
+            startInfo.WorkingDirectory = chromeBin;
+            Process.Start(startInfo);
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            MessageBoxW(
+                IntPtr.Zero,
+                "Failed to start Chrome:\n" + ex.Message,
+                "Chrome Portable",
+                0x10);
+            return 1;
+        }
+    }
+
+    private static string Quote(string value)
+    {
+        if (String.IsNullOrEmpty(value)) return "\"\"";
+        if (value.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return value;
+
+        var result = new StringBuilder("\"");
+        int backslashes = 0;
+        foreach (char c in value)
+        {
+            if (c == '\\')
+            {
+                backslashes++;
+                continue;
+            }
+            if (c == '"')
+            {
+                result.Append('\\', backslashes * 2 + 1);
+                result.Append('"');
+            }
+            else
+            {
+                result.Append('\\', backslashes);
+                result.Append(c);
+            }
+            backslashes = 0;
+        }
+        result.Append('\\', backslashes * 2);
+        result.Append('"');
+        return result.ToString();
+    }
+}
+'@
+
+    $sourcePath = Join-Path $SourceDir 'PortableLauncher.cs'
+    [System.IO.File]::WriteAllText($sourcePath, $source, [System.Text.Encoding]::ASCII)
+    if (Test-Path -LiteralPath $Destination) {
+        [System.IO.File]::Delete($Destination)
+    }
+
+    $compiler = Get-CSharpCompilerPath
+    $compilerLog = & $compiler /nologo /target:winexe /platform:anycpu `
+        /reference:System.dll "/win32icon:$IconPath" "/out:$Destination" $sourcePath 2>&1
+    $compilerCode = $LASTEXITCODE
+    if ($compilerCode -ne 0) {
+        throw "EXE 启动器编译失败 (exit=$compilerCode)：`n$((@($compilerLog) | Select-Object -Last 15) -join "`n")"
+    }
+    if (-not (Test-Path -LiteralPath $Destination)) {
+        throw "EXE 启动器没有生成：$Destination"
+    }
 }
 
 function Get-StableVersionInfo {
@@ -224,29 +491,20 @@ $destinationBin = Join-Path $OutputDir 'Chrome-bin'
 robocopy $chromeBin $destinationBin /E /NFL /NDL /NJH /NJS /NP /R:2 /W:2 | Out-Null
 if ($LASTEXITCODE -gt 7) { throw "复制 Chrome-bin 失败 (robocopy exit=$LASTEXITCODE)" }
 
-$launcherLines = @(
-    '@echo off'
-    'setlocal'
-    'set "ROOT=%~dp0"'
-    ''
-    'if not exist "%ROOT%Chrome-bin\chrome.exe" ('
-    '    echo [ERROR] Chrome-bin\chrome.exe not found.'
-    '    echo Put this launcher in the root of the portable folder.'
-    '    pause'
-    '    exit /b 1'
-    ')'
-    ''
-    'rem Keep the profile inside this folder so the whole package stays self-contained.'
-    'start "Google Chrome Portable" "%ROOT%Chrome-bin\chrome.exe" --user-data-dir="%ROOT%UserData" --no-first-run --no-default-browser-check'
-    ''
-    'exit /b 0'
-)
-[System.IO.File]::WriteAllText(
-    (Join-Path $OutputDir 'Start-Chrome.cmd'),
-    (($launcherLines -join "`r`n") + "`r`n"),
-    [System.Text.Encoding]::ASCII)
+foreach ($legacyLauncher in 'Start-Chrome.exe', 'Start-Chrome.cmd', 'Start-Chrome.bat') {
+    $legacyPath = Join-Path $OutputDir $legacyLauncher
+    if (Test-Path -LiteralPath $legacyPath) {
+        [System.IO.File]::Delete($legacyPath)
+    }
+}
+
+$launcherPath = Join-Path $OutputDir 'chrome.exe'
+$chromeIcon = Join-Path $WorkDir 'chrome.ico'
+New-ChromeIcon -ChromeExe $sourceExe -Destination $chromeIcon -SourceDir $WorkDir
+New-PortableLauncher -Destination $launcherPath -SourceDir $WorkDir -IconPath $chromeIcon
 
 $exeHash = (Get-FileHash -LiteralPath $sourceExe -Algorithm SHA256).Hash
+$launcherHash = (Get-FileHash -LiteralPath $launcherPath -Algorithm SHA256).Hash
 $installerHash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
 $binFiles = Get-ChildItem -LiteralPath $chromeBin -Recurse -File
 $fileCount = $binFiles.Count
@@ -269,11 +527,11 @@ Google Chrome 离线免安装版（64 位）
 ------------
 
 $(Split-Path -Leaf $OutputDir)\
+├─ chrome.exe             便携启动入口（已嵌入 Chrome 图标，无命令行窗口）
 ├─ Chrome-bin\            浏览器本体（不要改名、不要拆散）
 │  ├─ chrome.exe          主程序
 │  ├─ chrome_proxy.exe
 │  └─ $version\      该版本的程序文件与资源
-├─ Start-Chrome.cmd       双击这个启动
 └─ README.txt             本文件
 
 首次运行后会自动生成 UserData\ 目录，存放书签、密码、扩展、缓存等个人数据。
@@ -283,18 +541,17 @@ $(Split-Path -Leaf $OutputDir)\
 ------------
 
 1. 把整个文件夹解压/复制到任意位置（U 盘、D 盘、桌面都可以）。
-2. 双击「Start-Chrome.cmd」启动。
+2. 双击根目录的「chrome.exe」直接启动，不需要经过命令提示符。
 
-启动参数说明：
+根目录 chrome.exe 会自动带上这些启动参数：
   --user-data-dir=".\UserData"   个人数据保存在本文件夹内，真正做到免安装、可整体拷贝
   --no-first-run                 跳过首次运行向导
   --no-default-browser-check     不弹出「设为默认浏览器」的提示
 
-想固定一个快捷方式：右键 chrome.exe → 发送到 → 桌面快捷方式，然后把快捷方式的
-「目标」改成（把 X:\你的路径 换成实际路径，注意保留引号）：
-  "X:\你的路径\Chrome-bin\chrome.exe" --user-data-dir="X:\你的路径\UserData" --no-first-run --no-default-browser-check
+也可以把网址或参数直接传给根目录 chrome.exe；启动器会原样转发给 Chrome。
 
 直接双击 Chrome-bin\chrome.exe 也能用，但数据会存到系统默认位置，就不是便携版了。
+因此日常启动请始终使用根目录的 chrome.exe。
 
 
 三、关于便携性与更新
@@ -316,7 +573,10 @@ $(Split-Path -Leaf $OutputDir)\
 Chrome-bin\chrome.exe：
   $exeHash
 
-程序属性显示：Google Chrome / $version / Google LLC
+根目录 chrome.exe（便携启动器）：
+  $launcherHash
+
+Chrome-bin\chrome.exe 的程序属性显示：Google Chrome / $version / Google LLC
 
 
 五、制作方法与来源
@@ -393,7 +653,9 @@ if ($MakeZip) {
     if (Test-Path -LiteralPath $zipPath) { [System.IO.File]::Delete($zipPath) }
     Push-Location (Split-Path -Parent $OutputDir)
     try {
-        $null = & $sevenZip a -tzip -mx=5 -mmt=on $zipPath (Split-Path -Leaf $OutputDir) 2>&1
+        # 重复构建时保留本地 UserData，但不能把个人配置打进分发 ZIP。
+        $null = & $sevenZip a -tzip -mx=5 -mmt=on $zipPath (Split-Path -Leaf $OutputDir) `
+            '-xr!UserData' '-xr!Dictionaries' 2>&1
         $zipCode = $LASTEXITCODE
     }
     finally { Pop-Location }

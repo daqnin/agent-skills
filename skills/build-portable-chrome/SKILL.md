@@ -1,6 +1,6 @@
 ---
 name: build-portable-chrome
-description: 从 Google 官方离线安装包制作 Windows 版 Chrome 免安装（绿色便携）版本：确认真正全量下发的稳定版号、下载 standalone 安装包、逐层解包出 Chrome-bin、组装启动器与说明文件并打包 ZIP。当用户要求制作或更新离线免安装版 Chrome，或给出一份把安装包解包成免安装版的教程要求照做时使用。
+description: 从 Google 官方离线安装包制作 Windows 版 Chrome 免安装（绿色便携）版本：确认真正全量下发的稳定版号、下载 standalone 安装包、逐层解包出 Chrome-bin、组装带 Chrome 图标的 chrome.exe 启动入口与说明文件并打包 ZIP。当用户要求制作或更新离线免安装版 Chrome，或给出一份把安装包解包成免安装版的教程要求照做时使用。
 ---
 
 # 制作 Chrome 离线免安装版
@@ -50,15 +50,20 @@ pwsh -File scripts/build-portable-chrome.ps1 -OutputDir <交付目录> -WorkDir 
 
    第 1、3 层必然报「警告 / 解压错误」，那是资源段的正常现象。判断成败看 7z 退出码：
    0 正常、1 警告（可接受）、2 及以上才是真失败。
-3. 组装免安装目录：`Chrome-bin\` 原样保留，加启动器和说明文件。
+3. 组装免安装目录：`Chrome-bin\` 原样保留，根目录加 `chrome.exe` 启动入口和说明文件。
 4. 冒烟测试：headless 渲染一个 data: 页面，确认能启动并产出 DOM。
 5. 打包 ZIP，输出 SHA256。
 
 ## 交付物必须满足
 
+- 根目录唯一的启动入口必须命名为 `chrome.exe`，并嵌入官方 `Chrome-bin\chrome.exe`
+  的 Chrome 图标。不要生成 `Start-Chrome.exe`、`.cmd`、`.bat` 或 PowerShell 启动脚本。
+  根目录 `chrome.exe` 是 Windows GUI 包装器，不显示命令行窗口。
 - 启动器让数据跟着文件夹走，而不是写进 `%LOCALAPPDATA%`：
   `--user-data-dir="%ROOT%UserData"`，再加 `--no-first-run --no-default-browser-check`
-  免掉首次运行和「设为默认浏览器」弹窗。
+  免掉首次运行和「设为默认浏览器」弹窗；用户传给启动器的 URL 或参数要原样转发。
+- 不能把 `Chrome-bin\chrome.exe` 本身当成便携启动入口。直接双击它会使用系统默认配置
+  目录；只有根目录的包装版 `chrome.exe` 会自动带上包内 `UserData` 参数。
 - 说明文件写清版本号、来源直链、SHA256，以及升级方法（重新解包覆盖 `Chrome-bin`，
   `UserData\` 不动）。
 - 包内**不含 GoogleUpdate**，所以不会自动升级、不写安装信息，这正是「免安装」的来源，
@@ -73,5 +78,7 @@ pwsh -File scripts/build-portable-chrome.ps1 -OutputDir <交付目录> -WorkDir 
   标志位，换到非中文系统解压就是乱码。所以交付包文件名只用 ASCII。
 - **测试会污染交付物**：任何一次运行 Chrome 都会在 `Chrome-bin\Dictionaries\` 落下
   拼写词典。要在副本上测，或测完删掉并重新核对文件数。
+- **ZIP 不能带用户数据**：重复构建已有目录时可能已经存在 `UserData\`；打包必须排除
+  `UserData` 和测试产生的 `Dictionaries`，否则会把个人配置或测试残留分发出去。
 - **PowerShell 抓不到 headless 输出**：`& chrome.exe --dump-dom ...` 可能一行都拿不到
   （进程却正常退出）。用 `Start-Process -RedirectStandardOutput -Wait -NoNewWindow` 取。
