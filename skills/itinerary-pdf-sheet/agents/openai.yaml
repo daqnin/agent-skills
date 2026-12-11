@@ -1,0 +1,4 @@
+interface:
+  display_name: "行程单 PDF 拼版"
+  short_description: "将多份单页行程单自动裁切、居中拼版，并生成可打印的 A4 横向 PDF"
+  default_prompt: "Use $itinerary-pdf-sheet to combine several itinerary PDFs into an A4 print-ready PDF."

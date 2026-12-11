@@ -10,6 +10,7 @@
 | --- | --- |
 | [`build-portable-chrome`](skills/build-portable-chrome/SKILL.md) | 从 Google 官方离线安装包制作 Windows Chrome 免安装版并生成 ZIP |
 | [`build-portable-netsarang`](skills/build-portable-netsarang/SKILL.md) | 制作无需管理员权限的 Windows Xshell/Xftp 便携包，并验证数据隔离与完整性 |
+| [`itinerary-pdf-sheet`](skills/itinerary-pdf-sheet/SKILL.md) | 将多份行程单裁切、排序并拼成带十字裁切线的 A4 横向打印页 |
 | [`open-pwsh-here`](skills/open-pwsh-here/SKILL.md) | 修复或安装 Windows 资源管理器「在终端中打开」右键菜单 |
 | [`cnb-api`](skills/cnb-api/SKILL.md) | 调用 CNB 平台 API，操作仓库、Issue、PR、流水线、制品库等资源 |
 | [`cnb-docs`](skills/cnb-docs/SKILL.md) | 查询 CNB 平台官方文档 |
