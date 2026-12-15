@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tailscale 按需启动"
+  short_description: "在 Windows 上将 Scoop 版 Tailscale 设为按需启动并跨更新保留"
+  default_prompt: "Use $tailscale-manual-start to keep Tailscale disabled at boot while making the Scoop shortcut start it on demand."
