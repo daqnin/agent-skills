@@ -13,6 +13,7 @@
 | [`itinerary-pdf-sheet`](skills/itinerary-pdf-sheet/SKILL.md) | 将多份行程单裁切、排序并拼成带十字裁切线的 A4 横向打印页 |
 | [`open-pwsh-here`](skills/open-pwsh-here/SKILL.md) | 修复或安装 Windows 资源管理器「在终端中打开」右键菜单 |
 | [`tailscale-manual-start`](skills/tailscale-manual-start/SKILL.md) | 在 Windows 上将 Scoop 版 Tailscale 设为开机不自启、点击快捷方式按需启动，并在 Scoop 更新后保留设置 |
+| [`firecrawl-knowledge-ingest`](skills/firecrawl-knowledge-ingest/SKILL.md) | 抓取多页文档站、帮助中心与 API Reference，并导出为本地 Markdown 或 JSON |
 | [`cnb-api`](skills/cnb-api/SKILL.md) | 调用 CNB 平台 API，操作仓库、Issue、PR、流水线、制品库等资源 |
 | [`cnb-docs`](skills/cnb-docs/SKILL.md) | 查询 CNB 平台官方文档 |
 | [`cnb-repo-knowledge-base`](skills/cnb-repo-knowledge-base/SKILL.md) | 检索指定 CNB 仓库的知识库 |
@@ -26,6 +27,8 @@
 | [`cnb-tapd-resource-fetcher`](skills/cnb-tapd-resource-fetcher/SKILL.md) | 获取 TAPD 需求、缺陷、任务和迭代 |
 
 CNB 技能同步自 <https://cnb.cool/cnb/skills/cnb-skill>，初始整合时间为 2026-11-13。
+Firecrawl 技能同步自 <https://github.com/firecrawl/firecrawl-workflows>，初始整合时间为
+2026-12-16。
 第三方归属和许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ### CNB 技能前置条件
@@ -43,6 +46,11 @@ npm install @cnbcool/cnb-cli -g
 
 `cnb-text-path-converter` 另外需要 Node.js，并使用技能目录内的
 `scripts/convertLink.js`。
+
+### Firecrawl 技能前置条件
+
+`firecrawl-knowledge-ingest` 需要设置环境变量 `FIRECRAWL_API_KEY`，用于调用 Firecrawl
+托管服务抓取和导出文档站。
 
 ## 目录规范
 
