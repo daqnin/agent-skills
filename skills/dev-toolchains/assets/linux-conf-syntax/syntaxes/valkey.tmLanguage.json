@@ -1,0 +1,50 @@
+{
+  "name": "Valkey / Sentinel",
+  "scopeName": "source.valkey",
+  "patterns": [
+    {
+      "name": "keyword.control.valkey",
+      "match": "^\\s*[a-zA-Z][\\w-]*"
+    },
+    {
+      "name": "support.function.valkey",
+      "match": "(?i)(?<=sentinel\\s)[a-z][\\w-]*"
+    },
+    {
+      "name": "variable.other.valkey",
+      "match": "\\$\\{[^}]+\\}"
+    },
+    {
+      "name": "constant.language.valkey",
+      "match": "\\b(?:notice|warning|verbose|debug|everysec|always|noeviction|allkeys-lru)\\b"
+    },
+    {
+      "name": "comment.line.number-sign.valkey",
+      "match": "#.*$"
+    },
+    {
+      "name": "string.quoted.double.valkey",
+      "match": "\"(?:[^\"\\\\]|\\\\.)*\""
+    },
+    {
+      "name": "string.quoted.single.valkey",
+      "match": "'[^']*'"
+    },
+    {
+      "name": "constant.language.boolean.valkey",
+      "match": "(?i)\\b(?:yes|no|true|false|on|off)\\b"
+    },
+    {
+      "name": "constant.numeric.valkey",
+      "match": "(?i)(?<![\\w.])-?\\d+(?:\\.\\d+)*(?:kb|mb|gb|ms|[smhd])?\\b"
+    },
+    {
+      "name": "string.unquoted.path.valkey",
+      "match": "/[^\\s,]*"
+    },
+    {
+      "name": "punctuation.section.block.valkey",
+      "match": "[{}]"
+    }
+  ]
+}

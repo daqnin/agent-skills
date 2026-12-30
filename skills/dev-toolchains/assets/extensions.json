@@ -1,0 +1,66 @@
+{
+  "base": [
+    "ms-ceintl.vscode-language-pack-zh-hans",
+    "dracula-theme.theme-dracula",
+    "k--kato.intellij-idea-keybindings",
+    "mhutchie.git-graph",
+    "gruntfuggly.todo-tree",
+    "davidanson.vscode-markdownlint"
+  ],
+  "go": [
+    "golang.go"
+  ],
+  "rust": [
+    "rust-lang.rust-analyzer"
+  ],
+  "python": [
+    "ms-python.python",
+    "ms-python.debugpy",
+    "ms-python.vscode-pylance",
+    "ms-python.vscode-python-envs",
+    "ms-python.autopep8"
+  ],
+  "frontend": [
+    "dbaeumer.vscode-eslint",
+    "esbenp.prettier-vscode"
+  ],
+  "vue": [
+    "vue.volar"
+  ],
+  "java": [
+    "redhat.java",
+    "vscjava.vscode-java-debug",
+    "vscjava.vscode-java-test",
+    "vscjava.vscode-java-dependency",
+    "vscjava.vscode-maven",
+    "redhat.vscode-xml"
+  ],
+  "spring": [
+    "vmware.vscode-spring-boot",
+    "vscjava.vscode-spring-boot-dashboard",
+    "vscjava.vscode-spring-initializr"
+  ],
+  "javaExtras": [
+    "dgileadi.java-decompiler",
+    "yangbaopan.vscode-java-ibatisx"
+  ],
+  "ops": [
+    "redhat.vscode-yaml",
+    "rhevorn.confetti",
+    "humao.rest-client",
+    "ms-azuretools.vscode-containers"
+  ],
+  "kubernetes": [
+    "ms-kubernetes-tools.vscode-kubernetes-tools",
+    "helm-ls.helm-ls"
+  ],
+  "powershell": [
+    "ms-vscode.powershell"
+  ],
+  "make": [
+    "ms-vscode.makefile-tools"
+  ],
+  "quality": [
+    "sonarsource.sonarlint-vscode"
+  ]
+}

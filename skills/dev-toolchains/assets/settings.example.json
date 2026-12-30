@@ -1,0 +1,63 @@
+{
+  "workbench.colorTheme": "Dracula Theme",
+  "workbench.preferredDarkColorTheme": "Dracula Theme",
+  "editor.fontFamily": "JetBrainsMono Nerd Font",
+  "editor.linkedEditing": true,
+  "editor.cursorSurroundingLines": 3,
+  "editor.gotoLocation.multipleDefinitions": "gotoAndPeek",
+  "editor.gotoLocation.multipleImplementations": "gotoAndPeek",
+  "diffEditor.hideUnchangedRegions.enabled": true,
+  "workbench.editor.enablePreview": false,
+  "workbench.editor.enablePreviewFromQuickOpen": false,
+  "explorer.compactFolders": false,
+  "eslint.workingDirectories": [
+    {
+      "mode": "auto"
+    }
+  ],
+  "[javascript]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[javascriptreact]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[typescript]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[typescriptreact]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[vue]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[rust]": {
+    "editor.defaultFormatter": "rust-lang.rust-analyzer"
+  },
+  "helm-ls.yamlls.path": "yaml-language-server",
+  "[yaml]": {
+    "editor.defaultFormatter": "redhat.vscode-yaml",
+    "editor.tabSize": 2,
+    "editor.insertSpaces": true
+  },
+  "[helm]": {
+    "editor.tabSize": 2,
+    "editor.insertSpaces": true,
+    "editor.formatOnSave": false
+  },
+  "yaml.schemas": {
+    "kubernetes": [
+      "**/manifests/*.yaml",
+      "**/manifests/*.yml",
+      "**/k8s/*.yaml",
+      "**/k8s/*.yml",
+      "**/kubernetes/*.yaml",
+      "**/kubernetes/*.yml"
+    ]
+  },
+  "confetti.associations": {
+    "**/nginx/**/*.conf": "nginx",
+    "*.nginx": "nginx",
+    "mongod.conf": "yaml",
+    "postgresql.conf": "ini"
+  }
+}

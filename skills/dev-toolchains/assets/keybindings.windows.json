@@ -1,0 +1,22 @@
+[
+  {
+    "key": "f4",
+    "command": "git.revealFileInOS.windows",
+    "when": "editorTextFocus && isInDiffEditor && config.git.enabled"
+  },
+  {
+    "key": "f4",
+    "command": "revealFileInOS",
+    "when": "(editorTextFocus && !isInDiffEditor && resourceScheme == file) || (filesExplorerFocus && !inputFocus)"
+  },
+  {
+    "key": "shift+alt+r",
+    "command": "-revealFileInOS",
+    "when": "!editorFocus"
+  },
+  {
+    "key": "alt+f1",
+    "command": "workbench.files.action.showActiveFileInExplorer",
+    "when": "editorTextFocus && resourceScheme == file"
+  }
+]

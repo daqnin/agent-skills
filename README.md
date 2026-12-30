@@ -10,6 +10,7 @@
 | --- | --- |
 | [`build-portable-chrome`](skills/build-portable-chrome/SKILL.md) | 从 Google 官方离线安装包制作 Windows Chrome 免安装版并生成 ZIP |
 | [`build-portable-netsarang`](skills/build-portable-netsarang/SKILL.md) | 制作无需管理员权限的 Windows Xshell/Xftp 便携包，并验证数据隔离与完整性 |
+| [`dev-toolchains`](skills/dev-toolchains/SKILL.md) | 按需配置 Windows 和 macOS 开发工具、编辑器及本机集群，迁移缓存和应用数据 |
 | [`itinerary-pdf-sheet`](skills/itinerary-pdf-sheet/SKILL.md) | 将多份行程单裁切、排序并拼成带十字裁切线的 A4 横向打印页 |
 | [`tailscale-manual-start`](skills/tailscale-manual-start/SKILL.md) | 在 Windows 上将 Scoop 版 Tailscale 设为开机不自启、点击快捷方式按需启动，并在 Scoop 更新后保留设置 |
 | [`firecrawl-knowledge-ingest`](skills/firecrawl-knowledge-ingest/SKILL.md) | 抓取多页文档站、帮助中心与 API Reference，并导出为本地 Markdown 或 JSON |

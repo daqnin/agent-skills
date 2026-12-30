@@ -1,0 +1,70 @@
+{
+  "name": "AppArmor",
+  "scopeName": "source.apparmor",
+  "patterns": [
+    {
+      "name": "keyword.control.import.apparmor",
+      "match": "^\\s*#?include\\b"
+    },
+    {
+      "name": "entity.name.type.apparmor",
+      "match": "(?<=profile\\s)[\\w.-]+"
+    },
+    {
+      "name": "string.unquoted.include.apparmor",
+      "match": "<[^>]+>"
+    },
+    {
+      "name": "variable.other.apparmor",
+      "match": "@\\{[^}]+\\}"
+    },
+    {
+      "name": "keyword.control.apparmor",
+      "match": "\\b(?:abi|profile|deny|allow|audit|owner|change_profile|include)\\b"
+    },
+    {
+      "name": "support.function.apparmor",
+      "match": "\\b(?:network|capability|file|mount|umount|pivot_root|signal|ptrace|dbus|unix|flags|peer|userns|rlimit|link)\\b"
+    },
+    {
+      "name": "constant.other.permission.apparmor",
+      "match": "\\b[rmwalkixpucPUC]+(?=\\s*,)"
+    },
+    {
+      "name": "string.unquoted.path.apparmor",
+      "match": "/[^\\s]+?(?=,?\\s|,?$)"
+    },
+    {
+      "name": "keyword.operator.apparmor",
+      "match": "=|->"
+    },
+    {
+      "name": "comment.line.number-sign.apparmor",
+      "match": "#.*$"
+    },
+    {
+      "name": "string.quoted.double.apparmor",
+      "match": "\"(?:[^\"\\\\]|\\\\.)*\""
+    },
+    {
+      "name": "string.quoted.single.apparmor",
+      "match": "'[^']*'"
+    },
+    {
+      "name": "constant.language.boolean.apparmor",
+      "match": "(?i)\\b(?:yes|no|true|false|on|off)\\b"
+    },
+    {
+      "name": "constant.numeric.apparmor",
+      "match": "(?i)(?<![\\w.])-?\\d+(?:\\.\\d+)*(?:kb|mb|gb|ms|[smhd])?\\b"
+    },
+    {
+      "name": "string.unquoted.path.apparmor",
+      "match": "/[^\\s,]*"
+    },
+    {
+      "name": "punctuation.section.block.apparmor",
+      "match": "[{}]"
+    }
+  ]
+}

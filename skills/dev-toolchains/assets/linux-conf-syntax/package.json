@@ -1,0 +1,83 @@
+{
+  "name": "linux-conf-syntax",
+  "publisher": "local",
+  "displayName": "Linux Config Syntax",
+  "description": "AppArmor, Valkey, Sentinel and strongSwan syntax highlighting",
+  "version": "1.0.0",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "apparmor",
+        "aliases": [
+          "AppArmor",
+          "apparmor"
+        ],
+        "filenames": [
+          "apparmor-supervisor.conf"
+        ],
+        "filenamePatterns": [
+          "**/apparmor.d/**",
+          "apparmor-*.conf",
+          "*.apparmor"
+        ],
+        "configuration": "./language.json"
+      },
+      {
+        "id": "valkey",
+        "aliases": [
+          "Valkey / Sentinel",
+          "valkey"
+        ],
+        "filenames": [
+          "valkey.conf",
+          "sentinel.conf",
+          "valkey-sentinel.conf"
+        ],
+        "filenamePatterns": [
+          "valkey-*.conf",
+          "**/valkey/conf/*.conf"
+        ],
+        "configuration": "./language.json"
+      },
+      {
+        "id": "strongswan",
+        "aliases": [
+          "strongSwan",
+          "strongswan"
+        ],
+        "filenames": [
+          "strongswan.conf",
+          "swanctl.conf"
+        ],
+        "filenamePatterns": [
+          "**/strongswan.d/**/*.conf",
+          "**/swanctl/conf.d/*.conf"
+        ],
+        "configuration": "./language.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "apparmor",
+        "scopeName": "source.apparmor",
+        "path": "./syntaxes/apparmor.tmLanguage.json"
+      },
+      {
+        "language": "valkey",
+        "scopeName": "source.valkey",
+        "path": "./syntaxes/valkey.tmLanguage.json"
+      },
+      {
+        "language": "strongswan",
+        "scopeName": "source.strongswan",
+        "path": "./syntaxes/strongswan.tmLanguage.json"
+      }
+    ]
+  }
+}

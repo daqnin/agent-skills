@@ -1,0 +1,3 @@
+interface:
+  display_name: "跨平台开发环境"
+  short_description: "按语言配置工具链、VS Code 插件和运维工具，核验缓存与升级路径"

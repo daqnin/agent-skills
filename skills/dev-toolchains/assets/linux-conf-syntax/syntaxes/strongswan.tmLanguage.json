@@ -1,0 +1,58 @@
+{
+  "name": "strongSwan",
+  "scopeName": "source.strongswan",
+  "patterns": [
+    {
+      "name": "keyword.control.import.strongswan",
+      "match": "^\\s*include\\b"
+    },
+    {
+      "name": "entity.name.section.strongswan",
+      "match": "[\\w.-]+(?=\\s*(?:\\{|:))"
+    },
+    {
+      "name": "support.type.property-name.strongswan",
+      "match": "[\\w.-]+(?=\\s*=)"
+    },
+    {
+      "name": "keyword.operator.strongswan",
+      "match": "[=:]"
+    },
+    {
+      "name": "variable.other.strongswan",
+      "match": "%[a-zA-Z]+"
+    },
+    {
+      "name": "string.unquoted.strongswan",
+      "match": "(?<=include\\s)\\S+"
+    },
+    {
+      "name": "comment.line.number-sign.strongswan",
+      "match": "#.*$"
+    },
+    {
+      "name": "string.quoted.double.strongswan",
+      "match": "\"(?:[^\"\\\\]|\\\\.)*\""
+    },
+    {
+      "name": "string.quoted.single.strongswan",
+      "match": "'[^']*'"
+    },
+    {
+      "name": "constant.language.boolean.strongswan",
+      "match": "(?i)\\b(?:yes|no|true|false|on|off)\\b"
+    },
+    {
+      "name": "constant.numeric.strongswan",
+      "match": "(?i)(?<![\\w.])-?\\d+(?:\\.\\d+)*(?:kb|mb|gb|ms|[smhd])?\\b"
+    },
+    {
+      "name": "string.unquoted.path.strongswan",
+      "match": "/[^\\s,]*"
+    },
+    {
+      "name": "punctuation.section.block.strongswan",
+      "match": "[{}]"
+    }
+  ]
+}
