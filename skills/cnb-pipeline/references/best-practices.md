@@ -1,7 +1,7 @@
 # CNB 流水线最佳实践
 
 > `cnb-pipeline` 的按需分册：**配置骨架与选型模式**。写/改 `.cnb.yml` 需要落笔某个模式时再读本章。
-> 平台事实（字段名、变量清单、插件参数）仍以 `cnb-docs` 现查为准，本文件只留可直接套用的结构与判断。
+> 平台事实（字段名、变量清单、插件参数）以 `cnb-docs` 现查为准。
 
 ## 本册章节
 
@@ -16,7 +16,7 @@
 
 ### 同文件复用：YAML 锚点
 
-以 `.` 开头的 key 不会被识别为分支名，适合定义可复用片段。
+以 `.` 开头的 key 作可复用片段，不被识别为分支名。
 
 ```yaml
 .node-env: &node-env
@@ -122,8 +122,7 @@ main:
 ```
 
 **合并规则**：数组追加，对象同名键后者覆盖，本地优先。
-**引用源 key 以 `.` 开头**（如 `.docker-config`），否则会被当成分支名；`!reference` 键名须全局唯一，
-跨文件共享时加前缀避免冲突。
+**引用源 key 以 `.` 开头**（如 `.docker-config`）；`!reference` 键名全局唯一，跨文件共享时加前缀。
 
 | 机制 | 作用范围 | 用途 | 语法 |
 |------|---------|------|------|
@@ -168,7 +167,7 @@ main:
     gateway: *build-module
 ```
 
-> 新增模块只需加一行 `new-module: *build-module`。需要不同步骤时，用「基础模板 + 派生模板」继承
+> 新增模块加一行 `new-module: *build-module`。需要不同步骤时，用「基础模板 + 派生模板」继承
 > （`<<: *build-base`，见本册「复用机制」）。
 
 **部署编排**：用 `cnb:await` 等待所有模块构建就绪后再统一部署：
@@ -275,8 +274,7 @@ main:
 
 ### Stage 级 `imports` 按需引用密钥
 
-Pipeline 级 `imports` 对所有 stages 生效，但并非所有步骤都需要全部密钥。
-将密钥引用下沉到需要它的 Stage，遵循最小权限原则：
+把密钥引用下沉到需要它的 Stage，遵循最小权限原则：
 
 ```yaml
 - name: build-and-push
@@ -293,25 +291,12 @@ Pipeline 级 `imports` 对所有 stages 生效，但并非所有步骤都需要�
 
 ### 部署防堆积：`lock` + `cancel-in-wait`
 
-```yaml
-main:
-  push:
-    - name: deploy-dev
-      lock:
-        key: deploy-dev
-        wait: true              # 排队等待（不设则直接失败）
-        cancel-in-wait: true    # 取消排队中的同 key 流水线，只保留最新
-      stages:
-        - name: deploy
-          script: ./deploy.sh
-```
-
-> `cancel-in-progress` 取消正在执行的；`cancel-in-wait` 取消排队等待中的。部署场景通常两者都设。
+先确认发布是否允许跳过旧版本，再按[锁与并发控制](./syntax-reference.md#锁与并发控制)选择加锁范围与排队策略。
 
 ### 用 Dockerfile 预装系统依赖
 
-系统依赖交给 Dockerfile 预装，脚本里的 `apt install`/`yum install` 会让每条流水线都重装一遍，浪费时间和资源。用 `docker.build` 指向 Dockerfile：
-镜像会自动缓存，仅当 Dockerfile 或依赖文件变化时才重新构建（参考官方构建环境文档）。
+系统依赖交给 Dockerfile 预装，不在脚本里写 `apt install`/`yum install`；用 `docker.build` 指向 Dockerfile，
+镜像自动缓存，Dockerfile 或依赖文件变化时才重建。
 
 ```yaml
 # ✅ 推荐：通过 image/Dockerfile 预装
@@ -326,8 +311,8 @@ main:
 
 ### 给 Pipeline / Stage 取有意义的名称
 
-名称直接显示在构建界面。用「动词+名词」：`install-deps`、`run-unit-tests`、`deploy-to-staging`。
-`step1`、`build2` 这类无信息量的名字换成体现动作的名字。
+名称直接在构建界面显示，用「动词+名词」：`install-deps`、`run-unit-tests`、`deploy-to-staging`。
+不写 `step1`、`build2` 这类无信息量的名字。
 
 ### 多架构镜像（amd64 + arm64）
 

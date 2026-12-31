@@ -17,35 +17,34 @@
 | [`cnb-api`](skills/cnb-api/SKILL.md) | 调用 CNB 平台 API，操作仓库、Issue、PR、流水线、制品库等资源 |
 | [`cnb-docs`](skills/cnb-docs/SKILL.md) | 查询 CNB 平台官方文档 |
 | [`cnb-repo-knowledge-base`](skills/cnb-repo-knowledge-base/SKILL.md) | 检索指定 CNB 仓库的知识库 |
-| [`cnb-code-commit`](skills/cnb-code-commit/SKILL.md) | 编写代码、提交并创建 PR |
+| [`cnb-version`](skills/cnb-version/SKILL.md) | 查询 CNB 线上版本，解读版本号、构建提交和构建日期 |
+| [`cnb-code-commit`](skills/cnb-code-commit/SKILL.md) | 按需求修改代码、提交推送并创建或修订 PR |
 | [`cnb-code-review`](skills/cnb-code-review/SKILL.md) | 评审 PR 代码变更 |
-| [`cnb-pr-analysis`](skills/cnb-pr-analysis/SKILL.md) | 获取 PR diff 并总结变更 |
-| [`cnb-pipeline`](skills/cnb-pipeline/SKILL.md) | 编写、诊断和优化 CNB 流水线配置 |
-| [`cnb-npc-search`](skills/cnb-npc-search/SKILL.md) | 搜索并召唤 CNB NPC 角色 |
+| [`cnb-pipeline`](skills/cnb-pipeline/SKILL.md) | 编写、诊断和优化 CNB 流水线配置，分析构建日志和 NPC 推理轨迹 |
+| [`cnb-npc-help-npc`](skills/cnb-npc-help-npc/SKILL.md) | 搜索并召唤 CNB NPC 角色协同工作，识别并读取未知链接 |
 | [`cnb-upload-attachment`](skills/cnb-upload-attachment/SKILL.md) | 上传附件到 Issue 或 PR |
 | [`cnb-text-path-converter`](skills/cnb-text-path-converter/SKILL.md) | 将 CNB 文本中的相对路径转换为绝对路径 |
 | [`cnb-tapd-resource-fetcher`](skills/cnb-tapd-resource-fetcher/SKILL.md) | 获取 TAPD 需求、缺陷、任务和迭代 |
 
-CNB 技能同步自 <https://cnb.cool/cnb/skills/cnb-skill>，初始整合时间为 2026-11-13。
+CNB 技能同步自 <https://cnb.cool/cnb/skills/cnb-skill>，初始整合时间为 2026-11-13，
+当前对应上游 `main` 分支的提交 `603a7bc164936a25a5db452a7d73e4b2c9c8c283`（2026-12-28）。
 Firecrawl 技能同步自 <https://github.com/firecrawl/firecrawl-workflows>，初始整合时间为
 2026-12-16。
 第三方归属和许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ### CNB 技能前置条件
 
-CNB 技能依赖 CNB CLI 和平台环境变量：
+使用 `cnb` 命令的技能需要 CNB CLI。可通过 npm 安装。
 
 ```bash
 npm install @cnbcool/cnb-cli -g
 ```
 
-必需的运行环境：
+在本机可用 `cnb login` 登录，用 `cnb status` 检查登录状态。
+`cnb-tapd-resource-fetcher` 直接使用 CNB 平台注入的 `CNB_API_ENDPOINT` 和 `CNB_TOKEN`。
 
-- `CNB_TOKEN`：CNB 访问凭证
-- `CNB_API_ENDPOINT`：CNB API 地址，例如 `https://api.cnb.cool`
-
-`cnb-text-path-converter` 另外需要 Node.js，并使用技能目录内的
-`scripts/convertLink.js`。
+`cnb-pipeline` 展开流水线配置和 `cnb-text-path-converter` 转换链接时需要 Node.js。
+安装时请保留各自的 `scripts/` 目录。
 
 ### Firecrawl 技能前置条件
 
@@ -120,10 +119,9 @@ $env:GITHUB_TOKEN = "<你的 GitHub PAT>"
 python "$HOME\.codex\skills\.system\skill-installer\scripts\install-skill-from-github.py" `
   --repo daqnin/agent-skills `
   --path skills/cnb-api skills/cnb-code-commit skills/cnb-code-review `
-  skills/cnb-docs skills/cnb-npc-search skills/cnb-pipeline `
-  skills/cnb-pr-analysis skills/cnb-repo-knowledge-base `
-  skills/cnb-tapd-resource-fetcher skills/cnb-text-path-converter `
-  skills/cnb-upload-attachment
+  skills/cnb-docs skills/cnb-npc-help-npc skills/cnb-pipeline `
+  skills/cnb-repo-knowledge-base skills/cnb-tapd-resource-fetcher `
+  skills/cnb-text-path-converter skills/cnb-upload-attachment skills/cnb-version
 ```
 
 它经 `api.github.com/repos/{repo}/contents/...` 取文件，读取 `GITHUB_TOKEN` 或 `GH_TOKEN`；公开仓库

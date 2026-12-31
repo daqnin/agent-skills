@@ -3,8 +3,6 @@ name: cnb-tapd-resource-fetcher
 description: 获取 TAPD 资源（需求/缺陷/任务/迭代），支持从 TAPD 链接自动解析
 ---
 
-# 获取 TAPD 资源
-
 从用户提供的 TAPD 链接（`https://www.tapd.cn/tapd_fe/{workspace_id}/{type}/detail/{id}`，
 `type` 为 story / bug / task / iteration）中提取参数，调用 API 获取资源数据：
 
@@ -31,3 +29,6 @@ curl -s "$CNB_API_ENDPOINT/tapd/reference/{workspace_id}/{type}/{id}" \
 | `401` | 请先登录 CNB 平台 |
 | `403` / `404` | 无权限或资源不存在 |
 | 其他 | 请求失败，请重试或联系管理员并提供 trace |
+
+HTTP 非 2xx 以状态码为准，errcode 是业务码；
+二者同时存在时优先展示 errcode 对应提示，并附 trace。

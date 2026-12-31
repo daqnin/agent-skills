@@ -1,9 +1,29 @@
 ---
 name: cnb-code-commit
-description: 编写代码、提交并创建 PR，含 PR 标题/描述/提交规范
+description: 按需求改代码、提交推送并创建或修订 PR
 ---
 
 # 自动编码并提交推送
+
+## 触发源速查
+
+先按环境变量定触发源；变量为空即非该事件，不猜、不先查 API。
+
+| 变量 | 有值说明 |
+|---|---|
+| `CNB_PULL_REQUEST_IID` | 合并类事件，值即 PR 编号 |
+| `CNB_ISSUE_IID` | Issue 类事件，值即 Issue 编号 |
+| `CNB_COMMENT_ID` / `CNB_COMMENT_TYPE` | 评论事件，**两种事件都可能带**：`note` 是普通评论，`diff_note` 是 PR 行级评审评论 |
+| `CNB_PULL_REQUEST_BRANCH` | 合并类事件下的**源分支名**（不带 `refs/heads/`）；其余事件无值 |
+| `CNB_BRANCH` | 合并类事件下是**目标分支名**，其余事件是当前分支名 |
+| `CNB_DEFAULT_BRANCH` | 仓库默认分支；Issue 场景用户没指定目标分支时，当基线与 base |
+| `CNB_COMMIT` | 构建对应的提交，随事件变；Issue 事件下是默认分支的提交，不是 PR 的源提交 |
+
+PR 评论事件同时带 `CNB_PULL_REQUEST_IID` 和 `CNB_COMMENT_*`，Issue 评论事件只带 `CNB_ISSUE_IID`。
+判断是否 PR 场景一律看 `CNB_PULL_REQUEST_IID` 是否非空，不拿事件名当条件；布尔量用
+`CNB_PULL_REQUEST` / `CNB_PULL_REQUEST_LIKE`（`true` / `false`）。
+PR 评论（含 `@npc`）同样属合并类事件：`CNB_PULL_REQUEST_LIKE` 为 `true`，`CNB_BRANCH` 仍是目标分支，
+不用改成取当前 PR 的 base。
 
 ## 步骤
 
@@ -13,109 +33,93 @@ description: 编写代码、提交并创建 PR，含 PR 标题/描述/提交规�
 
 ### 2. 准备分支
 
-Issue 触发时**先记下 Issue 编号**（`CNB_ISSUE_IID`），用作 `Ref: #<编号>`。
+Issue 触发时**先记下 Issue 编号**（`CNB_ISSUE_IID`），用作 PR 描述里的 `Ref #<编号>`；
+只有明确关联 Issue 时，PR 描述才需要带上。
 
-### 触发源速查
+分支选择遵循一个原则：**一个任务对应一个 PR**。
+只续用能证明属于当前任务的 PR，否则新建。
 
-分支与回帖都先看环境变量定触发源：变量为空就是「不是这个事件」，不必猜，也不用先查 API。
+- **PR 评论触发**：`CNB_PULL_REQUEST_IID` 存在，续用当前 PR 的源分支。
+- **Issue 触发**：以两类证据确认相关 PR：用户明确指定；或描述末尾以独立一行写明
+  `Ref #$CNB_ISSUE_IID` / `Ref: #$CNB_ISSUE_IID`。标题、作者、时间和分支名仅作辅助信息。
+- **目标分支**：PR 场景写死 `$CNB_BRANCH`，不受用户指定影响；Issue 场景用户指定优先，
+  没有才用 `$CNB_DEFAULT_BRANCH`（与续用校验的 base 同一口径）。
+  拉取基线、新建分支的基线、续用校验判的 base 都按它取。
+  Issue 场景用户指定了目标分支时，本节及下文所有出现 `$CNB_DEFAULT_BRANCH` 的地方
+  （拉取基线、读历史区间、PR 的 base）一律换成该分支名；未指定才用默认值。
+- **查找相关 PR**：用户未要求新建时，把所有 open PR 分页翻完，再逐个看详情核对；
+  0 个则新建，1 个则校验后续用，多个则请用户指定。
+- **续用校验**：PR 必须仍为 open，源仓库等于 `$CNB_REPO_SLUG`，base 等于上面的目标分支，
+  且源分支尚未合入 base。判断「是否已合入」用 `git merge-base --is-ancestor`：
+  `0` 表示已合入、按新建分支走；`1` 表示尚未合入、继续续用；其他退出码停止操作。
 
-| 变量 | 有值说明 |
-|---|---|
-| `CNB_PULL_REQUEST_IID` | 合并类事件，值即 PR 编号 |
-| `CNB_ISSUE_IID` | Issue 类事件，值即 Issue 编号 |
-| `CNB_COMMENT_ID` / `CNB_COMMENT_TYPE` | 评论事件，**两种事件都可能带**：`note` 是普通评论，`diff_note` 是 PR 行级评审评论 |
-| `CNB_PULL_REQUEST_BRANCH` | 合并类事件下的**源分支名**（不带 `refs/heads/`）；其余事件无值 |
-| `CNB_BRANCH` | 合并类事件下是**目标分支名**，其余事件是当前分支名 |
-| `CNB_DEFAULT_BRANCH` | 仓库默认分支，新分支的基线 |
-| `CNB_COMMIT` | 构建对应的提交，随事件变；Issue 事件下是默认分支的提交，不是 PR 的源提交 |
+无论续用还是新建，拉取时都把目标分支一并拉到本地做基线，两种场景都要做。
 
-PR 评论事件同时带 `CNB_PULL_REQUEST_IID` 和 `CNB_COMMENT_*`；Issue 评论事件只带 `CNB_ISSUE_IID`。
-判真一律用 `[ -n "$CNB_PULL_REQUEST_IID" ]`，别拿事件名当条件：内置变量表只给有值事件写了含义，
-其余事件取空串还是别的形式并没有统一写明，靠「等于某个字面量」判断会随平台漂移。
-想直接要布尔量就用 `CNB_PULL_REQUEST` / `CNB_PULL_REQUEST_LIKE`，这两个的取值有明写的 `true` / `false`。
+**PR 场景**（`CNB_PULL_REQUEST_IID` 有值）：把当前 PR 的源分支（`$CNB_PULL_REQUEST_BRANCH`）
+从远端拉下来，本地同名分支重置到远端后检出。
+**Issue 场景**（`CNB_ISSUE_IID` 有值）有相关 PR 时续用其源分支：源分支名取 PR 详情的 head 分支，
+去掉 `refs/heads/` 前缀，别把整条 ref 套进远端引用里。
+无相关 PR 时，以目标分支为基线新建 `auto/<关键词>-<2 位随机十六进制>` 分支。
 
-`CNB_PULL_REQUEST_BRANCH` 只在合并类事件下有值，Issue 事件要走「续用已有 PR」时，
-源分支得从 `cnb pulls get` 的 `.data.head.ref`（`refs/heads/<分支名>`）取。
+关键词 2~3 个词，描述改动本身；整条分支名（含 `auto/` 前缀与随机后缀）控制在 40 字符内，
+超出时把关键词缩到 2 个词。
 
-```bash
-git fetch origin "$CNB_DEFAULT_BRANCH"
-```
-
-- **有 open 且源分支尚未并入默认分支的 PR** → 续用源分支
-  （PR 评论触发即 `CNB_PULL_REQUEST_IID` 存在；Issue 触发先 `cnb pulls get` 查，
-  再用 `git merge-base --is-ancestor <源分支> origin/"$CNB_DEFAULT_BRANCH"` 确认未并入）
-  ```bash
-  git checkout "$CNB_PULL_REQUEST_BRANCH"   # Issue 触发时换成该 PR 的源分支名
-  git pull origin "$CNB_PULL_REQUEST_BRANCH"
-  ```
-  已并入默认分支的源分支另起新分支：它的基线比默认分支旧，改到同一批行上会让 PR 冲突。
-- **其余情况**（无 PR、已合并/关闭、已并入默认分支）→ 从默认分支新开
-  ```bash
-  git checkout -b "auto/{关键词}-$(openssl rand -hex 2)" origin/"$CNB_DEFAULT_BRANCH"
-  ```
-  关键词 2~3 个词，描述改动本身（`i18n`、`cache-miss`），不是 Issue/PR 标题的照搬；
-  整条分支名含 `auto/` 与随机后缀控制在 40 字符内。
-- **读历史在选好分支之后**：续用源分支（checkout + pull）后 HEAD 即 PR head，用
-  `git log "origin/$CNB_DEFAULT_BRANCH..HEAD"` 看本分支的提交。
+- **空仓库**：拉取后用 `git count-objects -v` 看有无本地对象（`count` / `in-pack` 全为 0），
+  且各命名空间（`refs/heads/`、`refs/tags/`、`refs/remotes/`）下都无 ref，两条同时成立才算。
+  此时无法发起 PR，直接在默认分支上提交推送，跳过第 5 步，也不写 `Ref #<编号>`。
+- **读历史按场景**：禁裸 `git log` / `git blame`，两种场景不可混用：
+  - **PR 场景**（`CNB_PULL_REQUEST_IID` 有值）：一律以 PR 的 target SHA 到 source SHA 为区间
+    读提交、作者、提交说明与提交人统计；逐行归属看 source 那个提交；文件历史截至 source 提交。
+    读 PR 版本的文件内容先按 `cnb-code-review` 的「读文件」切到 source 提交再读。
+  - **Issue 场景**（`CNB_ISSUE_IID` 有值）：没有 SHA 区间，改用分支名区间，起点是前面拉取的目标分支
+    （用户指定了目标分支就整体替换这一处），终点是当前分支（工作区已在源分支）；
+    文件历史用同一区间限定路径。区间与续用相关 PR 还是新建分支无关。
+    读文件直接读工作区，读历史不切分支。
 
 ### 3. 编写代码
 
 直接改文件，遵循项目风格，确保 import/依赖完整。改 `.cnb.yml` 时参照 cnb-pipeline 技能。
 
-代码由人长期维护，可读性与可维护性是与正确性同级的要求。写完按 `cnb-code-review` 的
-「事实性错误」自检：逻辑、注释与文档是否与代码一致，有没有漏改的调用处。
+写完按 `cnb-code-review` 的「事实性错误」自检：逻辑、注释与文档是否与代码一致，
+有没有漏改的调用处；可读性与可维护性一并算在内。
 
 ### 4. 提交并推送
 
-```bash
-git add -A
-git commit -m "<标题见「PR 规范 → 标题」>"
-git push origin HEAD
-```
+改动加入暂存后提交，提交信息用「PR 规范 → 标题」里的文本，然后推送到当前分支的远端同名分支。
+同一 PR 内的后续返工继续追加提交，不要求 squash；
+改动含多个目的时按目的分批暂存、各提交一次，最后一次推送。
 
-提交注释与 PR 标题使用同一标题文本。
+- 禁止 `git config`（任何范围）、禁止直接编辑 `.git/config` / `~/.gitconfig`、禁止 `git -c <key>=<value>`；
+  提交身份沿用环境默认值，缺失时停下并把报错原文反馈给用户，不自行补
+- 覆盖远端只用 `--force-with-lease`，且需用户明确要求
 
-推送输出含 `There is already has pull request` → **已有 PR**，直接评论告知用户；
-含 `Create a pull request` / `new branch` → **无 PR**，走第 5 步。
+提交注释与 PR 标题使用同一文本。
+提交注释不写 `Ref #`，也不模仿历史提交里的 `Ref` / `PR-URL` / `Reviewed-By` 等 trailer
+（这些 trailer 是平台合并时追加的）。
+pick 场景沿用**被 pick 提交的原始标题**（体现原变更内容）；
+pick 动作、目标分支与版本写进描述，不进标题。
+
+推送后按输出判断分支归属：提示当前分支已有 PR，无需再创建；提示新建了分支或 PR，走第 5 步。
+PR 的任务归属以第 2 步为准。
 
 ### 5. 创建或更新 PR
 
-先算 `--base`：合并类事件下取目标分支，其余事件回落到 `CNB_DEFAULT_BRANCH`。`CNB_BRANCH` 只有合并类
-事件下才是目标分支名（push、Issue、人工触发下是当前分支），所以不能直接拿它当 base。
-这段必须在 `post-pull` **之前**执行，否则 `$base_branch` 为空：
+仓库为空（见第 2 步）时跳过本步，改动已直推 `$CNB_DEFAULT_BRANCH`。
+更新已有 PR 以第 2 步确认相关为前提；按反馈返工且需重写描述时，用 `cnb pulls patch-pull` 同步描述
+（PR 不在当前仓库时 `--repo` 取 PR 所属 slug）。
 
-```bash
-if [ -n "$CNB_PULL_REQUEST_IID" ]; then base_branch="$CNB_BRANCH"; else base_branch="$CNB_DEFAULT_BRANCH"; fi
+新建 PR 时，源分支取当前分支，base 按第 2 步「目标分支」取，标题与描述按下方「PR 规范」写。
+其它地方要传 base（如 `cnb-upload-attachment`）照此取，不另写一套；
+勿用 `${CNB_BRANCH:-...}` 兜底——Issue 事件下 `CNB_BRANCH` 是当前分支。
 
-cnb pulls post-pull --repo "$CNB_REPO_SLUG" \
-  --base "$base_branch" \
-  --head "$(git branch --show-current)" \
-  --title "<标题见「PR 规范 → 标题」>" \
-  --body '<描述见「PR 规范 → 描述」>'
-```
-
-`--base` 不加 `:-` 兜底：赋值后必定非空，兜底只会掩盖漏执行那一步。
-也别图省事写 `${CNB_BRANCH:-$CNB_DEFAULT_BRANCH}` —— 那等于直接用 `CNB_BRANCH`，
-非合并类事件下 `base` 与 `head` 会指向同一个分支。
-
-已有 PR 又重写了描述（如按反馈返工时），用 `cnb pulls patch-pull` 同步，让描述与代码一致。
-
-### 6. 回帖
-
-回复目标由触发源决定：用户在哪提问就回哪。
-
-- **Issue 触发**（`CNB_ISSUE_IID` 存在，无 `CNB_PULL_REQUEST_IID`）→ 回源 Issue：
-  PR body 带 `Ref: #<Issue 编号>`（Issue 页靠它关联 PR），`post-pull` 成功后在源 Issue
-  下 `cnb issues comment` 回「做了什么 + PR 链接」。
-- **PR 触发**（`CNB_PULL_REQUEST_IID` 存在）→ 回当前 PR 或原评审线程。
-
-跨仓库时 `Ref: #<编号>` 取**本仓库**编号（`#416` 这种），源 Issue 的完整链接写正文 ——
-Issue 事件流只认本仓库编号。
+常规提交不填处理人与评审人，用户点名时再传。
+推送后即收工：不等 CI 与评审状态、不轮询 CI 状态，CI 失败由平台事件唤起 NPC。
+PR 交给平台合并，不自行合并；用户指示合并时执行合并操作（`merge` / `cnb pulls merge`）。
 
 ## PR 规范
 
-> 以下为默认约定。项目有 `CONTRIBUTING`、`commitlint.config`、PR 标题检查流水线（如 `cnbcool/commitlint`、
-> `cnbcool/git-pr-title-lint`）或其它明确说明时，一律以项目规定为准。
+> 以下为默认约定。项目有 `CONTRIBUTING`、`commitlint.config`、PR 标题检查流水线
+> （如 `cnbcool/commitlint`、`cnbcool/git-pr-title-lint`）或其它明确说明时，一律以项目规定为准。
 
 ### 标题
 
@@ -126,40 +130,35 @@ Issue 事件流只认本仓库编号。
 
 - `{类型}`：`feat` / `fix` / `refactor` / `docs` / `chore` / `perf` / `test`；`(范围)` 可选，紧贴类型，
   括号里写模块名
-- 50 字符以内为宜，72 为硬上限；陈述句收尾
-- 标题说明改了什么，必要时点出为什么；「怎么改」交给描述
+- 50 字符以内为宜，72 为硬上限；陈述句收尾；
+  标题说明改了什么、必要时点出为什么，「怎么改」交给描述
 - 语言保持单一：中文描述用中文，专有名词（`OIDC`、`PR`）保留原写法
-- 标题只装类型与描述，附加信息（pick 动作与目标、编号、日期、作者、版本号、分支名、
-  「顺手做了什么」）写进描述；唯一例外是 `[WIP]`（大小写均可）——平台识别的草稿标记，
-  `is_wip` 为真时自动加评审人与处理人的动作会跳过（`git:reviewer` 的 `skip_on_wip`），
-  所以放在类型前，保留到评审完成
+- 标题只装类型与描述；附加信息（pick 动作、编号、日期、作者、版本号、分支名、「顺手做了什么」）写进描述，
+  唯一例外 `[WIP]`（大小写均可）放类型前，保留到评审完成
 
-**正例**：`fix(cli): 修正参数解析` / `fix: 修正参数解析` / `feat(pipeline): 支持自定义构建缓存` /
-`[WIP] feat(pipeline): 支持自定义构建缓存`
+**正例**：`fix(cli): 修正参数解析` / `feat(pipeline): 支持自定义构建缓存` / `[WIP] feat(pipeline): 支持自定义构建缓存`
 
-**反例**：
+**反例**（共同点：附加信息占了标题位）：
 
-- `fix(cli): 修正参数解析（顺手改了文档）` —— 尾部括号写成了补充说明
-- `fix: 修正参数解析（pick 到 1.28）` / `fix: 修正参数解析 pick 到 release` /
-  `fix: pick 到 1.28 修正参数解析` —— pick 动作与目标混进标题，三种写法一样不合格
-- `docs(云原生构建): 调整 OIDC 示例 cherry-pick 到 1.28 #31873` —— 合法 scope 后的描述里又夹了 pick 与编号
-- `fix: 修正参数解析 #31858` / `... 2026-09-20` / `... @youkun` / `... 1.28` —— 编号、日期、作者、裸版本号占了标题位
-- `fix(去掉括号): 修正参数解析` / `fix(1.28): 修正参数解析` —— 括号里放的是说明或版本号
+- `fix(cli): 修正参数解析（顺手改了文档）` / `fix: 修正参数解析（pick 到 1.28）`
+- `fix: 修正参数解析 #31858` / `... 2026-09-20` / `... 1.28` / `fix(1.28): 修正参数解析`
 
-反例移走附加信息即为正确写法：合法 `(scope)` 保留（如 `docs(云原生构建): 调整 OIDC 示例`），
-其余都写成 `fix: 修正参数解析`，附加信息移进 PR 描述。
-
-pick 场景的默认答案：标题就是**被 pick 那次提交的标题原文**，不加任何标记。
+都改成 `fix: 修正参数解析`（合法 scope 保留，如 `docs(云原生构建): 调整 OIDC 示例`），
+附加信息移进描述。
 
 ### 描述
 
-各项用 `##` 小节承载（不写成「**现状问题**：……」这类行内加粗前缀）：
+用 `##` 小节承载（不写成「**现状问题**：……」这类行内加粗前缀）。
+最小骨架必须写：**现状问题** + `Ref #<编号>`（Issue 触发时）；其余小节按需补充：
 
 1. **现状问题**：现在有什么问题，为什么需要这次改动
 2. **方案依据**：为什么这样改更好
 3. **放弃方案**：考虑过但放弃的方案
-4. **改动点**，**预期**：改了哪几处、会带来什么变化
-5. **`Ref: #<ISSUE_ID>`**：Issue 触发时写在 body 末尾
+4. **改动点** / **预期**：改了哪几处、会带来什么变化
+
+跨仓库时 `Ref #<编号>` 取**本仓库**编号（`#416` 这种），源 Issue 的完整链接写正文——
+Issue 事件流只认本仓库编号。
+关联 Issue 只用 `Ref #<编号>`，不用 `close` / `fix` / `resolve` 等关闭关键字。
 
 最小骨架：
 
@@ -167,20 +166,8 @@ pick 场景的默认答案：标题就是**被 pick 那次提交的标题原文*
 ## 现状问题
 ...
 
-Ref: #123
+Ref #123
 ```
 
-- 多条并列内容用 `-` 列表，一条一行；一段话写完整，分段用空行
-- 标题里放不下的附加信息写进描述
-
-## 约束速查
-
-- **只动功能分支**：改动落在第 2 步选出的功能分支上，默认分支保持原样
-- **git 身份用环境默认**：环境已配好，直接 `git commit -m "..."`；仅当因缺失 identity 失败时
-  才用 `git -c user.name=... -c user.email=... commit` 兜底，并在 PR 描述中说明
-- **处理人按需指定**：常规提交留空 `--assignees` / `--reviewers`；用户点名时再传
-- **推送用 `git push`**：用户明确要求覆盖时用 `--force-with-lease`
-- **PR 交给平台合并**：本 skill 的交付物是 PR，合并按用户指示执行 `merge` / `cnb pulls merge`
-- **推送后即收工**：CI 与评审状态由平台事件驱动，失败会自动唤起 NPC
-- **`--body` 用单引号包真换行**：多行文本直接用**真换行**拼接，shell 转义交给引号
-- **返工回原 PR**：推回**同一 PR 源分支**并同步更新描述，一个新 PR 对应一件事
+- 多条并列内容用 `-` 列表，一条一行；一段话写完整，分段用空行；
+  标题里放不下的附加信息写进描述

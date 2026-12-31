@@ -1,8 +1,7 @@
 # CNB 环境变量详解
 
-> **完整变量清单以官方文档为准**，用 `cnb-docs` skill 现查（内置只读变量、声明/导入/导出各是哪一篇，
-> 由它定位）。本文件只写**机制与写法**，不维护变量表、也不维护文档路径表——
-> 变量清单是平台在演进的，抄一份进来只会误导。
+> **完整变量清单以官方文档为准**，用 `cnb-docs` skill 现查。
+> 本文件只写**机制与写法**。
 
 ## 声明和导入
 
@@ -16,7 +15,7 @@
 
 `env` 与 `imports` key 冲突时，`env` 优先；跨 Stage 传递用 `exports`（见下节）。
 
-> **密钥仓库引用方式**：敏感信息（token、密码、webhook url 等）应存放于独立的密钥仓库，通过 https 绝对路径引用：`https://cnb.cool/<org>/<secret-repo>/-/blob/main/<file>.yml`。如遇权限校验问题，用 `cnb-docs` 查官方文件引用文档。
+> **密钥仓库引用方式**：敏感信息（token、密码、webhook url 等）放独立密钥仓库，用 https 绝对路径引用：`https://cnb.cool/<org>/<secret-repo>/-/blob/main/<file>.yml`。权限校验有问题时用 `cnb-docs` 查官方文件引用文档。
 
 ---
 
@@ -78,10 +77,9 @@
 
 用 `\$` 阻止替换。
 
-只有 `$VAR` 这一种写法，没有 `${{VAR}}` —— 写成 `${{}}` 会原样留在配置里，再被当成字面量。
-变量在该事件下不注入时替换为空字符串，所以「有没有值」本身就是触发源的判据，判真一律写 `[ -n "$VAR" ]`。
-不要假定不注入时是某个具体字面量：官方只对个别变量（如 `CNB_ISSUE_STATE`）明写了其余事件的取值，
-多数变量仅描述了有值事件下的含义。
+只有 `$VAR` 这一种写法，没有 `${{VAR}}`；写成 `${{}}` 会原样留在配置里当字面量。
+变量在该事件下不注入时替换为空字符串，判真一律写 `[ -n "$VAR" ]`。
+不假定不注入时是某个具体字面量。
 
 ---
 
@@ -89,34 +87,32 @@
 
 全表交给 `cnb-docs`，这里只列判读时最容易踩的：
 
-- `CNB_BRANCH`：合并类事件下是**目标分支**，`push` / `vscode` 等才是当前分支。按「当前分支」打镜像 tag
-  时在 PR 流水线里会打成主干名，容易撞车
+- `CNB_BRANCH`：合并类事件下是**目标分支**，`push` / `vscode` 等是当前分支。按「当前分支」打镜像 tag
+  在 PR 流水线里会打成主干名，按事件取分支
 - `CNB_COMMIT`：随事件变——`push` 取最后一次提交、`pull_request` 取源分支、`issue.*` 取默认分支、
-  `pull_request.merged` 取合并后 SHA。工作区版本也随事件变（预合并 / 目标分支），别假定就一种
+  `pull_request.merged` 取合并后 SHA。工作区版本同样不固定（预合并 / 目标分支 / clone 落地的那条分支），
+  不假定只有一种
 
 - `CNB_PIPELINE_KEY`：对象形式的流水线取 key 名（如 `frontend`），数组形式取自动索引（如 `pipeline-0`）；
   按 key 关联配置时优先用它，`CNB_PIPELINE_NAME` 在未声明 `name` 时为空
 - `CNB_PIPELINE_STATUS` / `CNB_BUILD_FAILED_MSG`：分别在 `endStages` / `failStages` 中才有值
 - `CNB_TOKEN`：构建期临时令牌，权限随事件分三档（工作模式 NPC / 不可信事件 / 其它可信事件）；
   PR 事件的权限受限，敏感操作放 `push`/`pull_request.target`/`tag_push`
-- `CNB_` 前缀为系统保留，自定义变量另起前缀；引用非内置 `CNB_` 变量通常意味着拼写错误。
-  **优先用内置变量**，别自己 `date`、`git rev-parse` 拼：`CNB_BUILD_ID`、`CNB_BUILD_WEB_URL`、
-  `CNB_COMMIT_SHORT`、`CNB_BRANCH_SHA`、`CNB_REPO_URL_HTTPS` 平台都已注入，取到的是同一份事实
+- `CNB_` 前缀为系统保留，自定义变量另起前缀；引用非内置 `CNB_` 变量按拼写错误处理。
+  **优先用内置变量**，不用 `date`、`git rev-parse` 自己拼：`CNB_BUILD_ID`、`CNB_BUILD_WEB_URL`、
+  `CNB_COMMIT_SHORT`、`CNB_BRANCH_SHA`、`CNB_REPO_URL_HTTPS` 平台已注入
 
 ## 内置变量怎么查
 
 1. **要全表** → 用 `cnb-docs` 查官方内置变量文档：按基础 / 提交 / 仓库 / 构建 / 合并 /
    云原生开发 / Issue / 评论 / NPC 分类，且标注了每个变量的可用事件。
 2. **要判读某个变量** → 看该页对应条目；涉及**在哪个阶段有值**（如收尾/失败阶段才注入的）尤其要回查文档。
-3. **要确认某个 `CNB_*` 是不是内置** → 先查文档；查不到基本就是拼写错误。
+3. **要确认某个 `CNB_*` 是不是内置** → 查文档；查不到按拼写错误处理。
 
 常被写错的两类：
 
 - **阶段相关**：只在 `endStages` / `failStages` 中有值的变量，在 `stages` 里读是空的。
 - **事件相关**：PR 类、Issue 类、评论类、NPC 类变量只在对应事件下注入。
-
-> 本 skill 不带校验脚本，**内置变量清单以官方环境变量文档为准**；发现文档已更新时，
-> 顺手把本文过时的表述改掉。
 
 ---
 

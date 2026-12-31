@@ -1,8 +1,7 @@
 # CNB 流水线语法参考
 
-> 本文件是**易错点备忘**，不是字段手册，也**不维护文档路径表**——
-> 字段全表、事件全表、默认值一律让 `cnb-docs` 现查官方文档（查哪一篇由它自己定位）。
-> 本文件只写文档里没有的「这里容易配错，配错了会怎样」。
+> 本文件只写**易错点**：哪里容易配错、配错了会怎样。
+> 字段全表、事件全表、默认值一律用 `cnb-docs` 现查官方文档。
 
 ## 结构骨架
 
@@ -45,21 +44,26 @@
 - **`endStages`（收尾链）**：`prepare` 成功后，无论 `stages` 成败均执行（在 `stages`/`failStages` 之后）；
   **不影响最终状态**。用于清理临时文件、归档日志。
 
-成功/失败要发不同消息时：失败通知放 `failStages`，成功通知放 `stages` 最后一个任务（前全成功才会到达）。
-**"仅成功时才发的通知"放 `stages` 末尾**：`endStages` 在失败时也会执行，用户会同时收到红绿两条通知。
+成功/失败要发不同消息时：失败通知放 `failStages`，「仅成功时才发的通知」放 `stages` 末尾，
+成功通知放 `stages` 最后一个任务。`endStages` 失败时也会执行，不放通知。
 
 ### Pipeline 字段易错点
 
 - **`runner` 默认即可**：默认 8 核 16G；需要指定架构/核数时才写。
-  节点标签与核数范围以官方文档为准（会调整，记忆值只作线索）。
-- **`runner.namespace: group` 与 `runner.tags` 成对配置**，详见 `self-hosted-runner.md`。
+  节点标签与核数范围以官方文档为准。
+- **`runner.namespace: group` 与 `runner.tags` 成对配置**，见 `self-hosted-runner.md`。
 - **`docker` 三选一**：`image` / `build`（Dockerfile，自动缓存）/ `devcontainer`；
   不写则用平台缺省镜像，缺省值以官方文档为准。
-- **`lock`**：`wait` 决定排队还是直接失败，`cancel-in-progress` 与 `cancel-in-wait`
-  分别取消「执行中」与「排队中」的同 key 流水线——部署场景通常两个都要。
-- **`imports`**：密钥仓库走 https 绝对路径；Pipeline 级对全部 stages 生效，Stage 级只对当前 Stage 生效。
+- **`lock`**：先按需要保护的范围选择 Pipeline、Stage 或 Job，见下方「锁与并发控制」。
+- **`imports`**：密钥仓库走 https 绝对路径；Pipeline 级对全部 stages 生效，Stage 级只对当前 Stage 生效——
+  只有某个 Stage 要用的密钥在 Stage 级引用。
+- **分支与事件的归属**：`issue.*` / `tag_push` / `tag_deploy.*` / `vscode` / `auto_tag` 与分支无关，
+  写在 `$` 兜底分支下；`crontab` 写在具体分支名下；`issue.comment@npc` / `pull_request.comment@npc`
+  按角色名写在 `$` 或具体角色名下。
 
 ### Stage 字段易错点
+
+- **缩进一律空格**；分支名含特殊字符时用引号包裹，如 `"feature/*"`。
 
 - `image` **只覆盖镜像**，不覆盖 `build`/`devcontainer` 等其他构建环境写法。
 - `retry`、`timeout`、`allowFailure`、`ifModify`、`ifNewBranch`、`if` 都可写在 Stage 上；
@@ -74,6 +78,32 @@
 > **Job 并行按需取用**：本 skill 聚焦串行配法，
 > 有并行诉求时按「诊断」一节先确认瓶颈，再照官方文档落笔。
 
+### 锁与并发控制
+
+选能覆盖共享操作的最小范围：整条流水线互斥用 [Pipeline](https://docs.cnb.cool/zh/build/grammar.html#pipeline-lock)，多个任务必须一起互斥用 [Stage](https://docs.cnb.cool/zh/build/grammar.html#stage-lock)，只锁一个任务用 [Job](https://docs.cnb.cool/zh/build/grammar.html#job-lock)。字段、默认值、单位和完整语法见对应官方文档。
+
+- **按共享目标选 `key`。** 同仓库的竞争方显式用同一个键；不同仓库不能靠这把锁协调。父层持锁时，子层不要再申请同一个键，避免等自己释放。锁的有效期应覆盖受保护操作。长操作先核对部署版本支持的有效期上限；若上限覆盖不了操作，不要只靠增大 `expires` 保证互斥。
+- **`wait` 默认 `false`，锁被占用时直接失败。** 需要排队时显式写 `wait: true`，并按需配 `timeout`；Pipeline、Stage、Job 三层一致。
+- **部署不能中断时，不开 `cancel-in-progress`。** Pipeline 层只有在旧部署允许被替代时，才用 `wait: true` 和 `cancel-in-wait: true` 丢弃排队项；如果每次都必须执行，就等待但不丢弃。不要把流水线级的取消配置套到 Stage 或 Job。
+
+**Job 锁：构建可并发，只让写入同一个目标的发布任务互斥。**
+
+```yaml
+main:
+  push:
+    - name: build-and-publish
+      stages:
+        - name: build
+          script: ./build.sh
+        - name: release
+          jobs:
+            - name: publish
+              lock:
+                key: publish-shared-target
+                wait: true
+              script: ./publish.sh
+```
+
 ### include 与 !reference
 
 - **合并规则**：数组追加，对象同名键后者覆盖，本地优先（细节见官方简化配置文档）。
@@ -85,8 +115,7 @@
 ### 数据卷缓存
 
 `docker.volumes` 支持写时复制 / 读写 / Pipeline 内共享 / 只读几种模式。
-**模式后缀与「能不能并发」以官方缓存文档为准**——配错卷类型在并发流水线下才暴露，
-容易误判成"偶发失败"。
+**模式后缀与「能不能并发」以官方缓存文档为准**，并发流水线下最容易暴露问题。
 
 ### 变量替换
 

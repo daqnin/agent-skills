@@ -1,6 +1,6 @@
 ---
 name: cnb-api
-description: CNB 平台交互命令，支持代码仓库、Issue、PR、CI、制品库读写等操作。
+description: CNB 平台交互命令，支持代码仓库、Issue、PR、CI、制品库读写，以及获取 Issue/PR 的评论、图片、附件。
 ---
 
 # cnb-api
@@ -43,7 +43,7 @@ skills:
 ## 使用约定
 
 - **默认摘要省流**：默认精简输出，加 `--verbose` 输出完整数据。
-- **多行用单引号**：bash 参数为多行文本时用单引号，降低命令注入风险。
+- **多行用单引号**：bash 参数为多行文本时用单引号。
 
 ## issue/pr 访问说明
 
