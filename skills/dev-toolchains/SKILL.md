@@ -1,6 +1,6 @@
 ---
 name: dev-toolchains
-description: 按用户要求盘点、安装、升级、修复或迁移 Windows 和 macOS 开发环境，包括 SDK、编辑器、终端、缓存、应用数据、Docker 和本机集群。日常构建、测试、部署和一般报错排查不触发。
+description: 按用户要求盘点、安装、升级、修复或迁移 Windows 和 macOS 开发环境，包括 SDK、编辑器、终端、缓存、应用数据、Docker 和本机集群。也用于配置 RustDesk 主控端默认显示方式和 Windows 被控端的局域网直连与外网中继。日常构建、测试、部署和一般报错排查不触发。
 ---
 
 # 跨平台开发环境
@@ -21,6 +21,8 @@ description: 按用户要求盘点、安装、升级、修复或迁移 Windows �
 配置 pwsh 时先读[终端外观](references/operations.md#终端和主机构建)。安装、修复或卸载「在终端中打开」普通和管理员菜单时再读[资源管理器右键菜单](references/windows-shell-verbs.md)。仅美化终端时不安装菜单。
 
 单独配置 VS Code 时直接读[编辑器与扩展](references/editor.md)。终端、容器、Kubernetes、数据库工具和远程传输见[开发运维工具](references/operations.md)。先盘点，再按选定场景补缺。只要求更新文档时不改本机配置。
+
+配置 RustDesk 时按本机角色读[主控端默认适应窗口](references/rustdesk.md#主控端默认适应窗口)或 [Windows 被控端局域网直连与外网中继](references/rustdesk.md#windows-被控端局域网直连与外网中继)。普通环境初始化和只调显示时不启用被控服务、不改防火墙。配置软件不代表获准连接或操控设备。
 
 迁移 Codex、Claude、WorkBuddy、VS Code Chat、Oh My Pi、DSH NEXT 或 Antigravity 前读[应用数据与缓存](references/operations.md#应用数据与缓存)。CC Switch 管理的 skills 保留原目录和各项链接，排除在文件复制、重建和清理范围外。
 

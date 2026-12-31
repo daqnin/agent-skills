@@ -77,6 +77,7 @@ Windows 用 `Get-Command -All` 加命令名，macOS 用 `type -a`。先记录来
 | Corepack | 在无 package.json 的目录核对 `corepack --version`，比较 `corepack pnpm --version`、`corepack yarn --version` 与直接调用结果。进入指定 packageManager 的项目只验证对应工具，再退出核对默认版本。检查 `pnpm store path`、cacheDir、stateDir、COREPACK_HOME 和 Classic 的 `yarn cache dir`，现代 Yarn 查 `yarn config get cacheFolder`。切换 Node 后按 [Node 说明](node.md) 复核入口。 |
 | Python | 按下一节分别验证系统解释器、项目解释器、pip 和 uv。 |
 | Helm、VS Code | 选装时检查 `helm version --short` 的主版本为 4，确认编辑器指向同一入口。按[编辑器验收](editor.md)对比外部终端、集成终端与扩展实际选择。 |
+| RustDesk | 按[所选角色](rustdesk.md)验收。主控端分别核对默认显示和已有设备覆盖；被控端分列服务、发现、切网刷新和内外网实测结果。 |
 
 ## Python 来源与旧版本
 
